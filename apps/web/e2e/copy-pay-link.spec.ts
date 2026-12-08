@@ -245,15 +245,18 @@ test.describe("Admin of the whole organization", () => {
       if (isLinkPost(request)) posts.push(request.url());
     });
     const orgId = await openOrganization(page, GRIYA);
-    // Started this day last month: last month's invoice and this month's are both open.
+    // Started this day last month: last month's invoice and this month's are both open. Both
+    // dates are read once, so a run that crosses midnight in Jakarta still agrees with itself.
+    const startDate = leasePeriodStart(-1);
+    const currentPeriod = leasePeriodStart(0);
     const { tenant, account } = await makeTenant(page, testInfo, orgId, {
       digit: 1,
       name: "Wartini Rahayu",
-      startDate: leasePeriodStart(-1),
+      startDate,
       invoices: 2,
     });
     const thisMonth = account.invoices.find(
-      (invoice) => invoice.period === leasePeriodStart(0),
+      (invoice) => invoice.period === currentPeriod,
     );
     if (thisMonth === undefined) throw new Error("no invoice this month");
     expect(
@@ -300,7 +303,7 @@ test.describe("Admin of the whole organization", () => {
     const opened = await readAsTenant(browser, testInfo, firstToken);
     expect(opened.invoice.id).toBe(thisMonth.id);
     // The page's heading, "Bayar tagihan <bulan ini>", names this period.
-    expect(opened.invoice.period).toBe(leasePeriodStart(0));
+    expect(opened.invoice.period).toBe(currentPeriod);
     expect(formatMonthYear(opened.invoice.period)).toBe(
       formatMonthYear(thisMonth.period),
     );
