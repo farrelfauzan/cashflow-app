@@ -26,6 +26,7 @@ import {
   isCalendarField,
   setDate,
 } from "./support/date-field";
+import { leasePeriodStart } from "./support/lease-dates";
 import { minBodyFontPx, projectDigit, projectWord } from "./support/projects";
 import { findOrCreateProperty } from "./support/property-fixtures";
 import { ORG_HOME_URL } from "./support/shell";
@@ -420,7 +421,9 @@ test.describe("Admin of the whole organization", () => {
       page,
       testInfo,
       { property: "Pindah", tenant: "Yohana Sitompul", testDigit: 3 },
-      tenthOfMonth(-1),
+      // The lease's own invoices: a start on this day last month never has an invoice for a
+      // period that starts after today, so the move-out cancels none (lease-dates.ts).
+      leasePeriodStart(-1),
     );
     await expect(
       page.getByRole("button", { name: "Sewakan unit" }),

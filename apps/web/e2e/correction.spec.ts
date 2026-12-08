@@ -30,6 +30,7 @@ import {
   attachViewportScreenshot,
   trackOutsideRequests,
 } from "./support/page-checks";
+import { leasePeriodStart } from "./support/lease-dates";
 import { minBodyFontPx, projectDigit, projectWord } from "./support/projects";
 import { findOrCreateProperty } from "./support/property-fixtures";
 import { isPhone, ORG_HOME_URL } from "./support/shell";
@@ -72,11 +73,6 @@ function tenantNumber(testInfo: TestInfo, testDigit: number): string {
   return `0814-3${run.slice(0, 3)}-${run.slice(3)}${project}${testDigit}${testInfo.retry}`;
 }
 
-// The first day of this month in Jakarta: a lease from it is invoiced at once.
-function firstOfThisMonth(): string {
-  return `${jakartaToday(new Date()).slice(0, 7)}-01`;
-}
-
 function orgIdOf(page: Page): string {
   const orgId = /\/o\/([0-9a-f-]{36})/.exec(page.url())?.[1];
   if (orgId === undefined) throw new Error("not on an organization's page");
@@ -116,7 +112,8 @@ type Fixture = {
   invoice: AccountInvoice;
 };
 
-// A tenant of the test's own with one invoice: a kos unit rented by the month from the 1st.
+// A tenant of the test's own with one invoice: a kos unit rented by the month, started in this
+// month's period (lease-dates.ts: the API never makes next month's invoice too).
 async function tenantWithInvoice(
   page: Page,
   testInfo: TestInfo,
@@ -152,7 +149,7 @@ async function tenantWithInvoice(
   await call<Lease>(page, "POST", `/orgs/${orgId}/leases`, 201, {
     tenantId: tenant.id,
     unitId: unit.id,
-    startDate: firstOfThisMonth(),
+    startDate: leasePeriodStart(0),
     termMonths: 1,
     depositAmount: PRICE,
   });

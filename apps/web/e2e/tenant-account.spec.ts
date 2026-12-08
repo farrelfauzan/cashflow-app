@@ -25,6 +25,7 @@ import {
   attachViewportScreenshot,
   trackOutsideRequests,
 } from "./support/page-checks";
+import { leasePeriodStart } from "./support/lease-dates";
 import { minBodyFontPx, projectDigit, projectWord } from "./support/projects";
 import { findOrCreateProperty } from "./support/property-fixtures";
 import { ORG_LANDING_URL, orgHomeOf } from "./support/shell";
@@ -32,9 +33,9 @@ import { HENDRA, RUDI, SARI, type SeededStaff } from "./support/staff";
 
 // The money section of Detail penyewa ("Uang penyewa"), read-only, against the real API and its
 // worker. seed-demo makes no invoices, so the admin test makes its own: a kos unit, a tenant and
-// a lease entered late (started on the 10th two months ago), which the API invoices for every
-// period since its start; then a cash payment of the oldest invoice plus Rp200.000 (FIFO pays the
-// oldest in full and part of the next) and a correction of the newest invoice. Every figure the
+// a lease entered late (started two months ago, see lease-dates.ts), which the API invoices for
+// every period since its start; then a cash payment of the oldest invoice plus Rp200.000 (FIFO
+// pays the oldest in full and part of the next) and a correction of the newest invoice. Every figure the
 // page must show is read from the account the API returns, never hard-coded. Pak Hendra is Admin
 // of the whole of Griya Sejahtera and Supervisor in Kost Putri Anggrek; Mbak Sari is Admin limited
 // to Kos Melati; Mas Rudi is Karyawan in Kost Putri Anggrek, without payment:read.
@@ -66,14 +67,6 @@ function tenantNumber(testInfo: TestInfo, testDigit: number): string {
   const run = runId();
   const project = projectDigit(testInfo);
   return `0814-1${run.slice(0, 3)}-${run.slice(3)}${project}${testDigit}${testInfo.retry}`;
-}
-
-// The 10th of the month `months` from today in Jakarta (every month has one).
-function tenthOfMonth(months: number): string {
-  const [year = 0, month = 1] = jakartaToday(new Date()).split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1 + months, 10))
-    .toISOString()
-    .slice(0, 10);
 }
 
 function orgIdOf(page: Page): string {
@@ -152,7 +145,9 @@ test.describe("Admin of the whole organization", () => {
     const orgId = orgIdOf(page);
     const today = jakartaToday(new Date());
 
-    // A kos unit of the test's own, rented by the month, and a lease entered late.
+    // A kos unit of the test's own, rented by the month, and a lease entered late: it started two
+    // months ago on this day of the month, so it has exactly three invoices, whatever today is
+    // (lease-dates.ts).
     const property = await findOrCreateProperty(page, orgId, testInfo, {
       base: "Tagihan",
       kind: "kos",
@@ -181,7 +176,7 @@ test.describe("Admin of the whole organization", () => {
     await call<Lease>(page, "POST", `/orgs/${orgId}/leases`, 201, {
       tenantId: tenant.id,
       unitId: unit.id,
-      startDate: tenthOfMonth(-2),
+      startDate: leasePeriodStart(-2),
       termMonths: 1,
       depositAmount: 1_100_000,
     });
@@ -197,7 +192,7 @@ test.describe("Admin of the whole organization", () => {
         },
         { timeout: 20_000 },
       )
-      .toBeGreaterThanOrEqual(2);
+      .toBe(3);
 
     const [oldest] = account.invoices;
     if (oldest === undefined) throw new Error("no invoice");

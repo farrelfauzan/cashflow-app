@@ -34,6 +34,7 @@ import {
   expectDateLimits,
   setDate,
 } from "./support/date-field";
+import { leasePeriodStart } from "./support/lease-dates";
 import { minBodyFontPx, projectDigit, projectWord } from "./support/projects";
 import { findOrCreateProperty } from "./support/property-fixtures";
 import { ORG_HOME_URL } from "./support/shell";
@@ -41,9 +42,9 @@ import { HENDRA, type SeededStaff } from "./support/staff";
 
 // The tenant's payment promise on Detail penyewa ("Janji aktif", "Riwayat janji", "Catat janji"),
 // against the real API and its worker. Each admin test makes money of its own: a kos unit
-// ("Kamar Janji"), a tenant and a lease that started on the 1st of this month, which the worker
-// invoices within seconds. Every amount and date checked is read from what the API returns,
-// never hard-coded. Pak Hendra is Admin of the whole of Griya Sejahtera and Supervisor in Kost
+// ("Kamar Janji"), a tenant and a lease that started in this month's period (lease-dates.ts),
+// which the worker invoices within seconds. Every amount and date checked is read from what the
+// API returns, never hard-coded. Pak Hendra is Admin of the whole of Griya Sejahtera and Supervisor in Kost
 // Putri Anggrek, where he may read promises but not record them.
 
 const GRIYA = "Griya Sejahtera";
@@ -73,11 +74,6 @@ function tenantNumber(testInfo: TestInfo, testDigit: number): string {
   const run = runId();
   const project = projectDigit(testInfo);
   return `0815-3${run.slice(0, 3)}-${run.slice(3)}${project}${testDigit}${testInfo.retry}`;
-}
-
-// The first day of this month in Jakarta: a lease from it is invoiced at once.
-function firstOfThisMonth(): string {
-  return `${jakartaToday(new Date()).slice(0, 7)}-01`;
 }
 
 function orgIdOf(page: Page): string {
@@ -119,7 +115,8 @@ type Fixture = {
   account: TenantAccount;
 };
 
-// A tenant of the test's own who owes one invoice: a kos unit rented by the month from the 1st.
+// A tenant of the test's own who owes one invoice: a kos unit rented by the month, started in
+// this month's period (lease-dates.ts: the API never makes next month's invoice too).
 async function tenantWhoOwes(
   page: Page,
   testInfo: TestInfo,
@@ -155,7 +152,7 @@ async function tenantWhoOwes(
   await call<Lease>(page, "POST", `/orgs/${orgId}/leases`, 201, {
     tenantId: tenant.id,
     unitId: unit.id,
-    startDate: firstOfThisMonth(),
+    startDate: leasePeriodStart(0),
     termMonths: 1,
     depositAmount: PRICE,
   });

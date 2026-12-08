@@ -33,6 +33,7 @@ import {
   isCalendarField,
   setDate,
 } from "./support/date-field";
+import { leasePeriodStart } from "./support/lease-dates";
 import { minBodyFontPx, projectDigit, projectWord } from "./support/projects";
 import { findOrCreateProperty } from "./support/property-fixtures";
 import { ORG_HOME_URL } from "./support/shell";
@@ -40,7 +41,7 @@ import { expectToast } from "./support/toast";
 import { HENDRA } from "./support/staff";
 
 // "Catat pembayaran" (W12) on Detail penyewa, against the real API and its worker. Each test
-// makes its own tenant; one with a lease that starts on the 1st of this month in Jakarta is
+// makes its own tenant; one with a lease that starts this month in Jakarta (lease-dates.ts) is
 // invoiced by the API within seconds. Every figure the panel must show is read from the
 // recordPayment answer the page received or from the account the API returns, never
 // hard-coded. Pak Hendra is Admin of the whole of Griya Sejahtera (payment:record) and Supervisor
@@ -83,10 +84,6 @@ function jakartaDay(days: number): string {
     .slice(0, 10);
 }
 
-function firstOfThisMonth(): string {
-  return `${jakartaToday(new Date()).slice(0, 7)}-01`;
-}
-
 // Setup through the API, as the signed-in member (the page's cookies).
 async function call<T>(
   page: Page,
@@ -115,8 +112,9 @@ async function openOrganization(page: Page, name: string): Promise<string> {
 
 type Fixture = { tenant: Tenant; account: TenantAccount; accountPath: string };
 
-// A tenant of the test's own; with `rent`, a kos unit rented from the 1st of this month and its
-// invoice, polled until the worker has made it.
+// A tenant of the test's own; with `rent`, a kos unit rented since this month's period start
+// (lease-dates.ts: never next month's invoice too) and its invoice, polled until the worker has
+// made it.
 async function makeTenant(
   page: Page,
   testInfo: TestInfo,
@@ -153,7 +151,7 @@ async function makeTenant(
     await call(page, "POST", `/orgs/${orgId}/leases`, 201, {
       tenantId: tenant.id,
       unitId: unit.id,
-      startDate: firstOfThisMonth(),
+      startDate: leasePeriodStart(0),
       termMonths: 1,
       depositAmount: 1_100_000,
     });
