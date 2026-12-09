@@ -4,16 +4,21 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/pressly/goose/v3"
 	"github.com/stretchr/testify/require"
 
+	"github.com/farrelfauzan/cashflow-app/services/api/db"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/platform/pgtest"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/platform/store/dbgen"
 )
@@ -209,4 +214,83 @@ func TestEveryTableHasForcedRLS(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Empty(t, offenders, "tables without enabled and forced row-level security")
+}
+
+// TestLeaseCollectorBackfill applies the migrations up to the one before the collector history,
+// adds leases the way an existing database has them, then applies the rest: every lease gets one
+// history row with its current collector, effective when the lease was created. Rolling the
+// migration back and forth works.
+func TestLeaseCollectorBackfill(t *testing.T) {
+	ctx := context.Background()
+	urls := pgtest.Start(t)
+	conn, err := sql.Open("pgx", urls.Owner)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, conn.Close()) })
+	migrations, err := fs.Sub(db.Migrations, "migrations")
+	require.NoError(t, err)
+	provider, err := goose.NewProvider(goose.DialectPostgres, conn, migrations)
+	require.NoError(t, err)
+	const collectorHistory = 38
+	_, err = provider.UpTo(ctx, collectorHistory-1)
+	require.NoError(t, err)
+
+	org, user, prop, unit1, unit2, tenant := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	withCollector, withoutCollector := uuid.New(), uuid.New()
+	created := time.Date(2026, 10, 1, 3, 0, 0, 0, time.UTC)
+	// The owner is the container's superuser, so row-level security does not stop these.
+	for _, stmt := range []struct {
+		sql  string
+		args []any
+	}{
+		{"INSERT INTO organization (id, name, display_name) VALUES ($1, 'Kos Melati', 'Kos Melati')", []any{org}},
+		{"INSERT INTO staff_user (id, phone, name) VALUES ($1, '+6281271300001', 'Mas Dimas')", []any{user}},
+		{"INSERT INTO membership (id, organization_id, staff_user_id) VALUES ($1, $2, $3)", []any{uuid.New(), org, user}},
+		{"INSERT INTO property (id, organization_id, name, kind) VALUES ($1, $2, 'Melati', 'kos')", []any{prop, org}},
+		{"INSERT INTO unit (id, organization_id, property_id, label, terms) VALUES ($1, $2, $3, 'Kamar 1', '{1}')", []any{unit1, org, prop}},
+		{"INSERT INTO unit (id, organization_id, property_id, label, terms) VALUES ($1, $2, $3, 'Kamar 2', '{1}')", []any{unit2, org, prop}},
+		{"INSERT INTO tenant (id, organization_id, name, phone) VALUES ($1, $2, 'Rina', '+6281271300002')", []any{tenant, org}},
+		{`INSERT INTO lease (id, organization_id, unit_id, tenant_id, start_date, term_months, collector_staff_user_id, entered_on, billed_from, created_at)
+		  VALUES ($1, $2, $3, $4, '2026-10-01', 1, $5, '2026-10-01', '2026-10-01', $6)`, []any{withCollector, org, unit1, tenant, user, created}},
+		{`INSERT INTO lease (id, organization_id, unit_id, tenant_id, start_date, term_months, entered_on, billed_from, created_at)
+		  VALUES ($1, $2, $3, $4, '2026-10-01', 1, '2026-10-01', '2026-10-01', $5)`, []any{withoutCollector, org, unit2, tenant, created.Add(time.Hour)}},
+	} {
+		_, err := conn.ExecContext(ctx, stmt.sql, stmt.args...)
+		require.NoError(t, err, stmt.sql)
+	}
+
+	type row struct {
+		lease       uuid.UUID
+		collector   uuid.NullUUID
+		effectiveAt time.Time
+	}
+	history := func(t *testing.T) []row {
+		t.Helper()
+		rows, err := conn.QueryContext(ctx, `SELECT lease_id, collector_staff_user_id, effective_at
+			FROM lease_collector_change WHERE organization_id = $1 ORDER BY seq`, org)
+		require.NoError(t, err)
+		defer rows.Close()
+		var out []row
+		for rows.Next() {
+			var r row
+			require.NoError(t, rows.Scan(&r.lease, &r.collector, &r.effectiveAt))
+			r.effectiveAt = r.effectiveAt.UTC()
+			out = append(out, r)
+		}
+		require.NoError(t, rows.Err())
+		return out
+	}
+	want := []row{
+		{withCollector, uuid.NullUUID{UUID: user, Valid: true}, created},
+		{withoutCollector, uuid.NullUUID{}, created.Add(time.Hour)},
+	}
+
+	_, err = provider.UpTo(ctx, collectorHistory)
+	require.NoError(t, err)
+	require.Equal(t, want, history(t))
+
+	_, err = provider.DownTo(ctx, collectorHistory-1)
+	require.NoError(t, err)
+	_, err = provider.UpTo(ctx, collectorHistory)
+	require.NoError(t, err)
+	require.Equal(t, want, history(t), "applied again, the backfill is the same")
 }

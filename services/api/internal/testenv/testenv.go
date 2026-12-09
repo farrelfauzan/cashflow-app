@@ -27,6 +27,7 @@ import (
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/messaging"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/messaging/messagingtest"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/org"
+	"github.com/farrelfauzan/cashflow-app/services/api/internal/payroll"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/platform/clock"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/platform/pgtest"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/platform/store"
@@ -65,6 +66,8 @@ type Env struct {
 	Promises *promise.Closer
 	Tenants  *tenant.Service
 	Imports  *tenantimport.Service
+	// Payroll keeps employees and their base pay history.
+	Payroll *payroll.Service
 	// AutoGoPay stores organizations' AutoGoPay keys, encrypted with Keyring; SetAutoGoPayKey
 	// gives an organization one.
 	AutoGoPay *autogopay.Service
@@ -107,6 +110,7 @@ func New(t *testing.T) *Env {
 	e.Queue = &invoicetasktest.Fake{}
 	e.Tenants = tenant.NewService(st, e.Authz, e.Clock, e.Billing, invoicetask.NewLeaseQueue(e.Queue, log))
 	e.Imports = tenantimport.NewService(st, e.Authz, e.Properties, e.Tenants, e.Clock)
+	e.Payroll = payroll.NewService(st, e.Authz, e.Clock)
 	e.Keyring, err = secret.ParseKeyring(SecretsKey, "")
 	require.NoError(t, err)
 	e.AutoGoPay = autogopay.NewService(st, e.Keyring, e.Authz, e.Clock)

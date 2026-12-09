@@ -110,6 +110,33 @@ type Correction struct {
 	NewAmount            *int64
 }
 
+type Employee struct {
+	ID                   uuid.UUID
+	OrganizationID       uuid.UUID
+	Name                 string
+	Phone                *string
+	JobTitle             string
+	PropertyID           uuid.NullUUID
+	MembershipID         uuid.NullUUID
+	CommissionEligible   bool
+	StartedOn            time.Time
+	EndedOn              *time.Time
+	CreatedByStaffUserID uuid.UUID
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+}
+
+type EmployeePay struct {
+	ID                   uuid.UUID
+	Seq                  *int64
+	OrganizationID       uuid.UUID
+	EmployeeID           uuid.UUID
+	BasePay              int64
+	EffectiveFrom        time.Time
+	CreatedByStaffUserID uuid.UUID
+	CreatedAt            time.Time
+}
+
 type Invoice struct {
 	ID             uuid.UUID
 	Seq            int64
@@ -182,6 +209,16 @@ type LeaseCharge struct {
 	UpdatedAt      time.Time
 }
 
+type LeaseCollectorChange struct {
+	ID                   uuid.UUID
+	Seq                  *int64
+	OrganizationID       uuid.UUID
+	LeaseID              uuid.UUID
+	CollectorStaffUserID uuid.NullUUID
+	EffectiveAt          time.Time
+	CreatedAt            time.Time
+}
+
 type LeaseMeteredType struct {
 	ID             uuid.UUID
 	OrganizationID uuid.UUID
@@ -216,11 +253,18 @@ type MeteredCharge struct {
 }
 
 type Organization struct {
-	ID                     uuid.UUID
-	Name                   string
-	DisplayName            string
-	CreatedAt              time.Time
-	BrokenPromiseThreshold int16
+	ID                       uuid.UUID
+	Name                     string
+	DisplayName              string
+	CreatedAt                time.Time
+	BrokenPromiseThreshold   int16
+	PayrollComputeDay        int16
+	PayrollApproveByDay      int16
+	PayrollPayDay            int16
+	CommissionMode           string
+	CommissionAmount         int64
+	CommissionGraceDays      int16
+	ExpenseApprovalThreshold int64
 }
 
 type OrganizationBankAccount struct {

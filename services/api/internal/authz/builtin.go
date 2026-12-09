@@ -61,7 +61,7 @@ var builtinRoles = map[string]Role{
 						"property:*", "unit:*", "tenant:*", "lease:*", "charge:*", "invoice:*",
 						"payment:read", "payment:record", "payment:check", "payment:proof",
 						"correction:*", "promise:*", "visit:read", "cash:read",
-						"payroll:read", "payroll:check", "payroll:record", "payslip:read",
+						"employee:*", "payroll:read", "payroll:check", "payroll:record", "payslip:read",
 						"expense:read", "expense:create",
 						"ledger:read", "report:read", "audit:read", "distribution:read",
 					},
