@@ -74,7 +74,7 @@ summarizes, reminds and reports.
 | Libraries and tooling | Tentative | chi, pgx v5, goose, asynq on Redis (replaces BullMQ), OpenAPI contract with oapi-codegen for Go and Orval for the web (TypeScript types, request functions and TanStack Query hooks through one axios mutator; replaces `packages/shared`), react-hook-form with a zod resolver for forms (zod only for friendly early messages, decision 20), S3-compatible storage (R2), Caddy, GitHub Actions with GHCR. Queue library is revisited after slice 3 (River, Postgres-backed, is the alternative). |
 | WhatsApp account | **Decided** | ONE platform-owned number sends for every organization. No per-org WA numbers or tokens. It runs on the WhatsApp Business (Cloud) API ("WhatsApp provider" below, decision 43). |
 | Telegram | **Decided** | Demo only (decision 42), like the Twilio sandbox (decision 35): development and staging, with test accounts, to show every flow end to end while WhatsApp is blocked. Config refuses it in production. ONE platform bot per environment (BotFather), no per-org bots. Test tenants and staff link their chat with a one-time deep-link code and get their messages there; anyone not linked gets WhatsApp (devlog in development). See "Messaging". |
-| WhatsApp provider | **Decided** | The WhatsApp Business (Cloud) API only, integrated directly, once a PT and a verified Meta business exist (decision 43, the user's decision of 2026-11-07). GOWA is dropped: its number was restricted on 2026-11-01, and an unofficial gateway puts the shared number at risk. This is the only production messaging; no production provider is chosen before it (there is no production until phase F). Until then devlog is the default for development and demos, a test user who links Telegram gets their flows in that chat (demo only, decision 42), and Twilio's sandbox (decision 35) stays for development; no WhatsApp provider runs outside development, and what staging uses is decided before phase F. All sit behind `MessagingProvider`; templates have names and ordered parameters and buttons carry both a payload and a link, so the Cloud API is a new adapter, not a rewrite. |
+| WhatsApp provider | **Decided** | The WhatsApp Business (Cloud) API only, integrated directly, once a PT and a verified Meta business exist (decision 43, the user's decision of 2026-11-07). GOWA is dropped: its number was restricted on 2026-11-01, and an unofficial gateway puts the shared number at risk. This is the only production messaging; no production provider is chosen before it (there is no production until phase F). Until then devlog is the default for development and demos, a test user who links Telegram gets their flows in that chat (demo only, decision 42), and Twilio's sandbox (decision 35) stays for development; no WhatsApp provider runs in production before the Cloud API, and go-live waits for it (decision 67). Staging may use devlog and Telegram for demo users (decision 67), never production. All sit behind `MessagingProvider`; templates have names and ordered parameters and buttons carry both a payload and a link, so the Cloud API is a new adapter, not a rewrite. |
 | Disbursement | Deferred | No `DisbursementProvider` for now: payroll is paid by hand and recorded in the app, as in the design. Revisit (Flip for Business or Xendit) only if the owner wants the app to send money. Confirm by week 14 of the project plan. |
 | Bank transfer | **Decided** | Manual for now (decision 38): the payment page shows the organization's bank account and asks for the tenant's name in the transfer note, and the admin records the transfer as a manual payment. The proof photo upload comes in slice 6. No virtual-account provider yet; a static VA per tenant or bank-mutation polling (e.g. Moota) can be added later behind `BankTransferProvider`. |
 
@@ -201,7 +201,8 @@ Shutdown is graceful. Migrations run as the one-off command `cmd/migrate`.
 
 **Observability**: `slog` JSON to stdout. Metrics at `/metrics` on an internal port that Caddy
 does not route. OpenTelemetry tracing and a Prometheus scrape stack are added when needed, not
-at launch. `pprof` in development only.
+at launch. `pprof` in development only. Errors go to Sentry's free tier with personal data
+scrubbed: no phone numbers, tokens or names in events (decision 67).
 
 ## UX rules
 
@@ -261,8 +262,10 @@ of the same organization can do. Both must pass.
     `distribution:approve` and `settings:approve` (decisions 61, 63 to 65). No other writes.
   - Admin: manage property, unit (its terms and prices included), tenant and lease (extra
     charges included); `charge:record`, `payment:record`, `payment:check`, `payment:proof`,
-    `correction:create`, `employee:manage`, `payroll:check`, `payroll:record`, `expense:create`,
-    `ledger:adjust`, `distribution:manage`, `charge:manage` (charge types), settings, members.
+    `correction:create`, `employee:read` and `employee:manage`, `payroll:check`,
+    `payroll:record`, `expense:create`, `ledger:adjust`, `distribution:manage`, `charge:manage`
+    (charge types), settings, members. Employees, payroll, payslips and charge types are
+    organization-wide, so a property-limited Admin gets none of them (decisions 15, 59, 65).
     Cannot approve. May grant the Admin and Karyawan roles (`role:assign` on `role/admin` and
     `role/karyawan`), never Supervisor. Supervisors are set when the organization is created.
   - Karyawan: `visit:*`, `cash:record`, `charge:record` (meter amounts) and `payment:proof`
@@ -312,7 +315,8 @@ employee, employee_pay (append-only pay history), lease_collector_change (append
 kasbon, kasbon_repayment, payroll_adjustment, payroll_run, payroll_computation (versioned),
 payslip, payslip_line, payroll_run_event, payroll_payment (manual record), expense, expense_line,
 expense_event, cash_opening, cash_adjustment, share_holder, share_allocation (versioned per
-property), distribution_report, distribution_payment, settings_change, message_log,
+asset: a property, or a business unit from slice 11), distribution_report, distribution_payment,
+settings_change, business_unit and its book entries (Usaha lain, decision 66), message_log,
 audit_log, settings, staff_user, membership, role, role_assignment (a built-in role key or a
 custom role id), otp_challenge, staff_session.
 
@@ -428,6 +432,9 @@ custom role id), otp_challenge, staff_session.
 - The cash book is a view over the append-only money rows: money in hand = opening balance +
   money in − money out (decision 63). A cash deposit moves cash between holders and is not
   income. Beranda and Pembukuan read the same figure.
+- **Usaha lain** (decision 66): a business unit (warung, laundry, parkir, other) has its own
+  income and expenses with photos. Its money is tagged to the unit and kept apart from rent in
+  the cash book and the rent figures, and the unit can be an asset for pemegang porsi shares.
 
 ## Payments
 
@@ -488,9 +495,11 @@ Commission (decision 58): a fixed amount per invoice (setting, default Rp10.000)
 the employee collects, paid by the due date plus a grace (setting, default 0), on full payment
 or per instalment (setting), counted on rent only: extra charges earn no commission, and a partly
 paid invoice counts its rent share in proportion to its lines. It goes to the lease's collector
-when the payment was recorded, whatever the method; no clawback. Kasbon is deducted by its agreed
-instalment, never taking take-home pay below zero (decision 59). A personal expense is
-reimbursed as its own payslip line (decision 60).
+when the payment was recorded, whatever the method; no clawback. Only employees marked
+commission-eligible earn it, and each allocation counts in exactly one approved run (the window
+since the previous approved run), so nothing is paid twice. Kasbon is deducted by its agreed
+instalment, never taking take-home pay before reimbursements below zero (decision 59). A personal
+expense is reimbursed as its own payslip line, never reduced by kasbon (decision 60).
 Flow: admin checks → Supervisor approves or sends back with a note (iPad, or the link in the
 approval notice: Telegram until slice 5, then WhatsApp) → admin pays by hand (cash or own bank
 transfer) and records each payment (date, amount, optional proof photo; any difference from the
@@ -528,7 +537,8 @@ Every message goes to `message_log` with its status and `organization_id`.
   that joined it, only within 24 hours of the phone's last message (an unapproved Content
   template does not lift that). Twilio refuses some sends at once and fails
   others later, which the app cannot see before status callbacks (slice 5).
-- `devlog` (development only): renders the message and writes it to the log.
+- `devlog` (development, and staging for demos, decision 67; never production): renders the
+  message and writes it to the log.
 - Cloud API (slice 5, once a PT and a verified Meta business exist; decision 43): templates
   registered with Meta and approved under the same names, parameters in the same order, native
   reply buttons using the payload and URL buttons for our pages. The access token and app secret
