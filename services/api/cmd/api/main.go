@@ -27,6 +27,7 @@ import (
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/messaging/provider"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/messaging/telegram"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/paylink"
+	"github.com/farrelfauzan/cashflow-app/services/api/internal/payroll"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/platform/clock"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/platform/config"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/platform/logging"
@@ -189,6 +190,7 @@ func run() error {
 		Deposits:      deposit.NewService(st, az, clk, log),
 		Visits:        visit.NewService(st, billingSvc, clk),
 		CheckQueue:    checkqueue.NewService(st, az, billingSvc, tenants, clk),
+		Payroll:       payroll.NewService(st, az, clk),
 		Webhooks:      webhooks,
 		TelegramCodes: tgCodes,
 		// A nil *Handler must stay a nil interface, so the route is not registered without a bot.

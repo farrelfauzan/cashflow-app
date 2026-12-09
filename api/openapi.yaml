@@ -20,6 +20,7 @@ tags:
   - name: payment-page
   - name: uploads
   - name: check-queue
+  - name: payroll
 
 paths:
   /auth/otp/request:
@@ -2482,6 +2483,187 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /orgs/{orgId}/employees:
+    parameters:
+      - $ref: "#/components/parameters/OrgId"
+    get:
+      tags: [payroll]
+      operationId: listEmployees
+      summary: The organization's employees (needs employee:read for the whole organization)
+      description: >
+        Employees are organization-wide (decision 59): a member whose role is limited to a
+        property gets 403. Paginated (see the Page parameters). q matches the name, the job title,
+        or the WhatsApp number when q is made of digits and phone punctuation (at least 3 digits;
+        0812, 62812 and +62 812 all match 0812-...). An unknown status or sort is a 400
+        invalid_input naming the parameter.
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/Search"
+        - name: propertyId
+          in: query
+          description: Keeps the employees of this property (not those of every property).
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          description: active, or ended (their last day, endedOn, is before today in Asia/Jakarta).
+          schema: { $ref: "#/components/schemas/EmployeeStatus" }
+        - name: sort
+          in: query
+          description: By name (the default) or start date; a leading - reverses it.
+          schema: { type: string, enum: [name, -name, startedOn, -startedOn], default: name }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmployeePage" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [payroll]
+      operationId: createEmployee
+      summary: Add an employee with their first base pay (needs employee:manage)
+      description: >
+        Also records the first row of the employee's base pay history, effective from startedOn.
+        Audited. 400 invalid_input names the field: a blank name, a phone that is not an
+        Indonesian mobile number, a propertyId or membershipId not in the organization, a
+        disabled member, commissionEligible without a membershipId (field commissionEligible), or
+        a basePay below 0 or above Rp1.000.000.000.000.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmployeeCreate" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Employee" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409":
+          description: "Another employee is already linked to this member (code employee_membership_taken, field membershipId)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /orgs/{orgId}/employees/{employeeId}:
+    parameters:
+      - $ref: "#/components/parameters/OrgId"
+      - $ref: "#/components/parameters/EmployeeId"
+    get:
+      tags: [payroll]
+      operationId: getEmployee
+      summary: One employee (needs employee:read)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Employee" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404":
+          description: "No such employee in the organization (code employee_not_found)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    put:
+      tags: [payroll]
+      operationId: updateEmployee
+      summary: Change an employee's details or last day (needs employee:manage)
+      description: >
+        Replaces every field of EmployeeUpdate; the start date never changes, and the base pay
+        changes through setEmployeePay. endedOn null (or left out) clears the last day. A member
+        newly linked must be active; a member already linked may stay linked after being
+        disabled. Audited. 400 invalid_input as createEmployee, plus endedOn before startedOn
+        (field endedOn).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmployeeUpdate" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Employee" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404":
+          description: "No such employee in the organization (code employee_not_found)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "Another employee is already linked to this member (code employee_membership_taken, field membershipId)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /orgs/{orgId}/employees/{employeeId}/pay:
+    parameters:
+      - $ref: "#/components/parameters/OrgId"
+      - $ref: "#/components/parameters/EmployeeId"
+    get:
+      tags: [payroll]
+      operationId: listEmployeePay
+      summary: An employee's base pay history (needs employee:read)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmployeePayHistory" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404":
+          description: "No such employee in the organization (code employee_not_found)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    post:
+      tags: [payroll]
+      operationId: setEmployeePay
+      summary: Record an employee's new base pay from a date (needs employee:manage)
+      description: >
+        Adds a row to the append-only base pay history; the pay in force on a day is the latest
+        row effective on or before it, and on the same date the latest recorded. Audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EmployeePayInput" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EmployeePay" }
+        "400":
+          description: >
+            invalid_input (field basePay or effectiveFrom), employee_pay_before_start (field
+            effectiveFrom: before the employee's startedOn) or employee_pay_after_end (field
+            effectiveFrom: after the employee's endedOn).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404":
+          description: "No such employee in the organization (code employee_not_found)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /t/{token}:
     parameters:
       - name: token
@@ -3045,6 +3227,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    EmployeeId:
+      name: employeeId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     # Every list that can grow is paginated with Page and PageSize and answers a Page with its
     # items. Out-of-range values, an unknown sort or an unknown filter value are a 400
     # invalid_input naming the parameter in field.
@@ -3290,6 +3477,127 @@ components:
         page: { type: integer, description: "The page returned, from 1." }
         pageSize: { type: integer }
         total: { type: integer, description: "Every row matching the filters that the member may see, on all pages." }
+
+    EmployeeStatus:
+      type: string
+      description: ended once the employee's last day (endedOn) is before today, Asia/Jakarta; active otherwise.
+      enum: [active, ended]
+
+    EmployeeDetails:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 100, example: Pak Slamet }
+        phone:
+          type: string
+          nullable: true
+          description: >
+            WhatsApp number for the payslip, an Indonesian mobile number in any common format;
+            stored as E.164. Empty, null or left out means none.
+          example: 0812-3456-7890
+        jobTitle: { type: string, maxLength: 50, description: "Free text: Penagih, Penjaga, Perawatan.", example: Penjaga }
+        propertyId:
+          type: string
+          format: uuid
+          nullable: true
+          description: The property the employee works at; null or left out means every property.
+        membershipId:
+          type: string
+          format: uuid
+          nullable: true
+          description: The member of the app this employee is, if any. One employee per member.
+        commissionEligible:
+          type: boolean
+          default: false
+          description: Earns collection commission. Needs a membershipId.
+
+    EmployeeCreate:
+      allOf:
+        - $ref: "#/components/schemas/EmployeeDetails"
+        - type: object
+          required: [startedOn, basePay]
+          properties:
+            startedOn: { type: string, format: date, description: "The first day worked. Never changes.", example: "2026-12-01" }
+            basePay:
+              type: integer
+              format: int64
+              minimum: 0
+              maximum: 1000000000000
+              description: Monthly base pay in rupiah, effective from startedOn.
+              example: 2500000
+
+    EmployeeUpdate:
+      allOf:
+        - $ref: "#/components/schemas/EmployeeDetails"
+        - type: object
+          properties:
+            endedOn:
+              type: string
+              format: date
+              nullable: true
+              description: The last day worked, on or after startedOn; null or left out clears it.
+
+    Employee:
+      type: object
+      required: [id, name, jobTitle, commissionEligible, startedOn, status, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        phone: { type: string, description: "E.164. Absent when unknown." }
+        jobTitle: { type: string }
+        propertyId: { type: string, format: uuid, description: "Absent when the employee works at every property." }
+        propertyName: { type: string }
+        membershipId: { type: string, format: uuid, description: "Absent when the employee has no account." }
+        memberName: { type: string, description: "The linked member's name." }
+        commissionEligible: { type: boolean }
+        startedOn: { type: string, format: date }
+        endedOn: { type: string, format: date }
+        status: { $ref: "#/components/schemas/EmployeeStatus" }
+        currentBasePay:
+          type: integer
+          format: int64
+          description: The monthly base pay in force today (Asia/Jakarta), in rupiah. Absent before the first one applies.
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    EmployeePage:
+      allOf:
+        - $ref: "#/components/schemas/PageInfo"
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { $ref: "#/components/schemas/Employee" }
+
+    EmployeePayInput:
+      type: object
+      required: [basePay, effectiveFrom]
+      properties:
+        basePay: { type: integer, format: int64, minimum: 0, maximum: 1000000000000, example: 2750000 }
+        effectiveFrom:
+          type: string
+          format: date
+          example: "2027-01-01"
+          description: The first day it applies, on or after startedOn and, when set, on or before endedOn.
+
+    EmployeePay:
+      type: object
+      required: [id, basePay, effectiveFrom, recordedAt]
+      properties:
+        id: { type: string, format: uuid }
+        basePay: { type: integer, format: int64, example: 2500000 }
+        effectiveFrom: { type: string, format: date }
+        recordedAt: { type: string, format: date-time }
+        recordedByName: { type: string, description: "The member who recorded it." }
+
+    EmployeePayHistory:
+      type: array
+      description: >
+        An employee's whole base pay history, the latest effective date first and, on the same
+        date, the latest recorded first. Rows are never changed or removed. A plain array: an
+        employee gathers a few rows a year.
+      items: { $ref: "#/components/schemas/EmployeePay" }
 
     MemberList:
       allOf:
