@@ -453,6 +453,71 @@ test.describe("Admin of the whole organization", () => {
     expect(outsideRequests).toEqual([]);
   });
 
+  test("prefills an amount again when the member comes back to it before the other type's answer", async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(90_000);
+    const outsideRequests = trackOutsideRequests(page);
+    const orgId = await openOrganization(page, GRIYA);
+    const { tenant, lease, listrik, air, metersPath } = await makeLease(
+      page,
+      testInfo,
+      orgId,
+      { digit: 5, name: "Yosef Siregar" },
+    );
+    const lastMonth = monthFrom(-1);
+    await call<MeteredCharge>(
+      page,
+      "PUT",
+      `${metersPath}/${listrik.id}/${lastMonth}`,
+      200,
+      { amount: 100_000, meterStart: 40, meterEnd: 90 },
+    );
+    // The panel's read of Air for last month is held until the test lets it go, so the member is
+    // back on Listrik while Air is still unanswered: what a slow network does now and then.
+    let releaseAir: () => void = () => {};
+    const airHeld = new Promise<void>((resolve) => {
+      releaseAir = resolve;
+    });
+    const isAirRead = (url: URL) =>
+      url.pathname.endsWith(`/leases/${lease.id}/metered-charges`) &&
+      url.searchParams.get("chargeTypeId") === air.id;
+    await page.route(isAirRead, async (route) => {
+      await airHeld;
+      // The panel may have dropped the read meanwhile: it no longer shows Air.
+      await route.continue().catch(() => undefined);
+    });
+    await openTenantPage(page, orgId, tenant);
+    const panel = await openPanel(page);
+    const parts = panelParts(panel);
+    await panel.getByRole("radio", { name: "Listrik" }).click();
+    await expect(parts.amount).toHaveValue("100.000");
+
+    await panel.getByRole("radio", { name: "Air" }).click();
+    await expect(parts.amount).toHaveValue("");
+    await panel.getByRole("radio", { name: "Listrik" }).click();
+    await expect(parts.amount).toHaveValue("100.000");
+    await expect(parts.start).toHaveValue("40");
+    await expect(parts.end).toHaveValue("90");
+    await expect(
+      panel.getByRole("button", { name: "Simpan perubahan" }),
+    ).toBeVisible();
+
+    // The same through "Ubah" on the Listrik row.
+    await panel.getByRole("radio", { name: "Air" }).click();
+    await expect(parts.amount).toHaveValue("");
+    await panel
+      .getByRole("button", { name: `Ubah Listrik ${monthText(lastMonth)}` })
+      .click();
+    await expect(parts.amount).toHaveValue("100.000");
+
+    // Letting Air's read go changes nothing on Listrik.
+    releaseAir();
+    await expect(panel.getByRole("radio", { name: "Listrik" })).toBeChecked();
+    await expect(parts.amount).toHaveValue("100.000");
+    expect(outsideRequests).toEqual([]);
+  });
+
   test("stops an empty amount, zero and an end below the start before sending", async ({
     page,
   }, testInfo) => {

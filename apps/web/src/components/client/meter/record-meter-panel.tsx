@@ -129,7 +129,8 @@ export function RecordMeterPanel({
   // When the month or type changes, the amount and meter fields empty at once; once the API says
   // what is recorded for it, an amount not billed yet is prefilled for a change, but only into
   // fields still empty, so a late answer never overwrites what the member typed meanwhile.
-  // Applied once per selection, so a refetch after a save does not refill the cleared fields.
+  // Applied once per selection the member makes, so a refetch after a save does not refill the
+  // cleared fields.
   const applied = useRef<string | null>(null);
   function fillFields(charge: MeteredCharge | undefined) {
     const next = meterFieldValues(
@@ -223,6 +224,10 @@ export function RecordMeterPanel({
     form.setValue("chargeTypeId", next.chargeTypeId);
     form.clearErrors(["usageMonth", "chargeTypeId"]);
     fillFields(undefined);
+    // The fields are empty again, so this selection is prefilled once its data is known, even
+    // when it was the last one applied: Listrik, then Air, then Listrik again before Air's answer
+    // arrives never applies Air, and would otherwise leave Listrik's amount empty.
+    applied.current = null;
   }
 
   function openRow(row: RecordedMeterRowView) {
