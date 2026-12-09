@@ -97,7 +97,8 @@ summarizes, reminds and reports.
   (an unknown value is a 400); `total` counts only what the caller may see. Small bounded lists
   (charge types, collector candidates) stay plain arrays.
 - **Routing**: Caddy on one domain. `/api/*` and `/webhooks/*` go to the Go API, everything
-  else to Next.js, so there is no CORS. `Referrer-Policy: no-referrer` on `/t/*`.
+  else to Next.js, so there is no CORS. `Referrer-Policy: no-referrer` on `/t/*` and `/r/*`
+  (the pemegang porsi report page, decision 64).
 - **Data access**: sqlc over pgx v5, no ORM. Every query runs inside one of two scopes, set
   per transaction with `set_config(..., true)`:
   - `WithOrgTx` sets `app.org_id`: one organization's data and its members' names.
@@ -215,11 +216,17 @@ at launch. `pprof` in development only.
 
 ## Roles
 
-- **Supervisor**: reads everything. Approves payroll and large expenses (iPad or WA button).
-- **Admin**: manages tenants and units, checks manual payments, makes corrections, records payroll payments.
-- **Karyawan**: visit list, records cash collected and visit outcomes.
+- **Supervisor**: reads everything. Approves payroll, large expenses, the opening balance and
+  cash adjustments, the monthly owner report and money-control setting changes (iPad, or the link
+  in the approval notice).
+- **Admin**: manages tenants and units, checks manual payments, makes corrections, manages
+  employees (pay, kasbon, overtime, bonus), checks payroll and records payroll payments, records
+  expenses, the cash book's opening balance and adjustments, share holders and payouts.
+- **Karyawan**: visit list, records cash collected and visit outcomes, records maintenance
+  expenses (their own).
 - **Penyewa**: WhatsApp plus the payment page only. No account.
-- **Pemegang porsi**: receives the monthly WA report only.
+- **Pemegang porsi**: receives the monthly WA report and a link to a read-only page of their own
+  share (decision 64).
 
 These are the built-in roles. "Authorization (RBAC)" below defines what each may do.
 
@@ -250,17 +257,23 @@ of the same organization can do. Both must pass.
   Supervisor, Admin, Karyawan. Custom roles per organization are stored as policy documents in
   the database. The data model supports them from day one, the editor screen is not designed yet.
 - **Intent of the built-in roles** (initial, confirm against the screens):
-  - Supervisor: read everything, plus `payroll:approve` and `expense:approve`. No other writes.
+  - Supervisor: read everything, plus `payroll:approve`, `expense:approve`, `ledger:approve`,
+    `distribution:approve` and `settings:approve` (decisions 61, 63 to 65). No other writes.
   - Admin: manage property, unit (its terms and prices included), tenant and lease (extra
     charges included); `charge:record`, `payment:record`, `payment:check`, `payment:proof`,
-    `correction:create`, `payroll:check`, `payroll:record`, `expense:create`, members. Cannot
-    approve. May grant the Admin and Karyawan roles (`role:assign` on `role/admin` and
+    `correction:create`, `employee:manage`, `payroll:check`, `payroll:record`, `expense:create`,
+    `ledger:adjust`, `distribution:manage`, `charge:manage` (charge types), settings, members.
+    Cannot approve. May grant the Admin and Karyawan roles (`role:assign` on `role/admin` and
     `role/karyawan`), never Supervisor. Supervisors are set when the organization is created.
   - Karyawan: `visit:*`, `cash:record`, `charge:record` (meter amounts) and `payment:proof`
     (sending a tenant's transfer photo for the admin to check, decision 49) on assigned
-    tenants, and read their own payslip and commission.
-- **Separation of duties** (guardrail): whoever checked a payroll run or created an expense
-  cannot approve it (`"actor": true` denies). Nobody confirms their own cash deposit (decision
+    tenants, read their own commission, and `expense:create` and `expense:read` on their own
+    expenses (decision 60; a role limited to a property only there).
+- **Separation of duties** (guardrail): whoever checked a payroll run (any version) or ran the
+  recompute being approved cannot approve it or send it back; whoever recorded an expense or paid
+  it personally cannot approve it; whoever created a cash adjustment or the opening balance,
+  recomputed an owner report or proposed a settings change cannot approve it (`"actor": true`
+  denies; decision 61). Nobody confirms their own cash deposit (decision
   46.3): the service refuses it and a table CHECK rejects it.
 - **No self-granted access** (guardrail): nobody runs `member:manage` on their own membership.
 - **Changing roles** needs `member:manage` on the member and `role:assign` on every role that is
@@ -271,7 +284,8 @@ of the same organization can do. Both must pass.
   RBAC with the same action, decision 49) on that one invoice or lease, and, in demo
   environments only (decision 42), `telegram:link`: linking a Telegram chat to that
   tenant, which replaces the tenant's earlier link and tells the earlier chat. Pemegang porsi
-  only receive the WA report.
+  receive the WA report; its per-holder link token grants reading only that holder's lines of
+  that one report (decision 64).
 - **Enforcement**: the service layer calls `authz.Service.Authorize(ctx, tx, principal, request)`
   inside the transaction that makes the change, for every API handler and every queued job, not
   only in middleware or the UI. `Check` is the same without a transaction, for checks that must
@@ -294,9 +308,13 @@ organization, property, unit (with the terms it offers), unit_price (append-only
 per unit and term), tenant, lease (with its term), charge_type, lease_charge, metered_charge,
 invoice, invoice_line, payment, payment_allocation,
 payment_promise (+ promise_version), qris_attempt, va_account, cash_deposit, correction,
-employee, payroll_run, payslip, payroll_payment (manual record), share_holder, share_allocation (versioned
-per asset), message_log, audit_log, settings, staff_user, membership, role, role_assignment
-(a built-in role key or a custom role id), otp_challenge, staff_session.
+employee, employee_pay (append-only pay history), lease_collector_change (append-only),
+kasbon, kasbon_repayment, payroll_adjustment, payroll_run, payroll_computation (versioned),
+payslip, payslip_line, payroll_run_event, payroll_payment (manual record), expense, expense_line,
+expense_event, cash_opening, cash_adjustment, share_holder, share_allocation (versioned per
+property), distribution_report, distribution_payment, settings_change, message_log,
+audit_log, settings, staff_user, membership, role, role_assignment (a built-in role key or a
+custom role id), otp_challenge, staff_session.
 
 ## Invariants (never break these)
 
@@ -323,6 +341,10 @@ per asset), message_log, audit_log, settings, staff_user, membership, role, role
   never updated or deleted.
 - **Invoice lines are append-only**, inserted with their invoice, and add up to the invoice
   amount. A wrong line is fixed with a correction on the invoice, never by editing the line.
+- **Money-out rows are append-only** (decisions 57 to 64): pay history, kasbon and its
+  repayments, payroll adjustments, payslips and their lines, payroll payments, expenses and
+  their lines, cash adjustments, owner report lines and payouts. A wrong one is voided or offset
+  by a new row, never edited. An approved payroll month and an approved owner report are frozen.
 
 ## Billing and reminders
 
@@ -398,9 +420,14 @@ per asset), message_log, audit_log, settings, staff_user, membership, role, role
   the owner records: maintenance, payroll and other expenses. Extra charges never count toward
   clean income. It is shown per property and unit where a cost belongs to one, and both figures
   drill down to the underlying rows (invoice lines, expenses, payroll payments). Extra charges
-  are not a separate report category. Open until the report design (slices 9 and 10): whether
-  rent counts as billed or collected (it matters more for rent paid months or years ahead), and
-  how shared costs are attributed to units.
+  are not a separate report category. Decided for the report (decision 64): rent counts as
+  collected, a multi-month payment spread evenly over its period's months; organization-wide
+  costs are split across properties by rent collected that month; the bills the owner pays
+  behind extras ("Utilitas") are left out of clean income like the extras; pemegang porsi
+  shares use clean income, and a month with a loss pays nothing and carries the loss forward.
+- The cash book is a view over the append-only money rows: money in hand = opening balance +
+  money in − money out (decision 63). A cash deposit moves cash between holders and is not
+  income. Beranda and Pembukuan read the same figure.
 
 ## Payments
 
@@ -452,13 +479,23 @@ at once, where QRIS takes at most Rp10 juta per QR.
 
 ## Payroll
 
-Day X (setting): payslip = base + collection commission + overtime/bonus − kasbon.
-Commission on full payment or per instalment (setting), counted on rent only: extra charges
-earn no commission, and a partly paid invoice counts its rent share in proportion to its lines.
-Flow: admin checks → Supervisor approves (iPad or WA button) → admin pays by hand (cash or own
-bank transfer) and records each payment (date, amount, optional proof photo; any difference from
-the payslip stays visible) → WA payslip to the employee. The app never sends money. Recording is idempotent
-per payslip id.
+One run per organization per calendar month (decision 57), computed on day X, approved by day
+Y, paid by day Z (settings; default the 25th, 27th and last day). Payslip = base (the pay in
+force on the month's last day, no proration) + collection commission + overtime + bonus −
+deductions − kasbon + reimbursements. A run's computations are versioned and read every input
+as of a timestamp, so a recompute gives the same result; an approved month is frozen.
+Commission (decision 58): a fixed amount per invoice (setting, default Rp10.000) of the tenants
+the employee collects, paid by the due date plus a grace (setting, default 0), on full payment
+or per instalment (setting), counted on rent only: extra charges earn no commission, and a partly
+paid invoice counts its rent share in proportion to its lines. It goes to the lease's collector
+when the payment was recorded, whatever the method; no clawback. Kasbon is deducted by its agreed
+instalment, never taking take-home pay below zero (decision 59). A personal expense is
+reimbursed as its own payslip line (decision 60).
+Flow: admin checks → Supervisor approves or sends back with a note (iPad, or the link in the
+approval notice: Telegram until slice 5, then WhatsApp) → admin pays by hand (cash or own bank
+transfer) and records each payment (date, amount, optional proof photo; any difference from the
+payslip stays visible) → WA payslip to the employee, always, once. The app never sends money.
+Recording is idempotent per payslip id.
 
 Deferred: automatic transfer through a `DisbursementProvider` (prepaid deposit balance check,
 idempotency key = payslip id, bank account name inquiry, per-transfer webhook, "Kirim ulang
@@ -534,9 +571,14 @@ throttle or block everyone's messages:
 
 ## Per-organization settings
 
-Display name used in WA templates (org or property name); commission amount and when it's paid; payroll dates; primary + backup
-payment checker; broken-promise threshold; move-out-with-arrears rule; payment rules
-(minimum amount off, fees off, tenant sets promise date on) as editable defaults.
+Decision 65. Display name used in WA templates (org or property name); commission rule, amount
+and grace; the three payroll dates; primary + backup payment checker; broken-promise threshold;
+move-out-with-arrears rule; expense approval threshold (default Rp1.000.000); owner report day;
+bank account and AutoGoPay key. Changes to the money-control settings (expense threshold,
+commission, payment checkers) take effect only after the Supervisor approves them. The payment
+rules are fixed, not settings: no minimum amount, no fees or interest (see Invariants), and the
+tenant sets the promise date. Reminder days and times and the invoice lead time stay fixed at
+launch.
 
 ## Build order (vertical slices, each with tests)
 
