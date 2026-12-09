@@ -19,6 +19,7 @@ import {
   attachViewportScreenshot,
   trackOutsideRequests,
 } from "./support/page-checks";
+import { leasePeriodStart } from "./support/lease-dates";
 import { findOrCreateMeteredTypes } from "./support/meter-fixtures";
 import { projectDigit, projectWord } from "./support/projects";
 import { findOrCreateProperty } from "./support/property-fixtures";
@@ -26,10 +27,11 @@ import { ORG_HOME_URL } from "./support/shell";
 import { HENDRA } from "./support/staff";
 
 // The final invoice ("Tagihan akhir"), against the real API and its worker. The test makes its
-// own kos unit, tenant and lease (started on the 1st of last month, so the worker invoices it at
-// once), records last month's Listrik after those invoices exist, so no regular invoice bills it,
-// and moves the tenant out today. The API makes the final invoice in the move-out request. Then
-// Detail penyewa and Penagihan must name it. Pak Hendra is Admin of the whole of Griya Sejahtera.
+// own kos unit, tenant and lease (started this day last month, so the worker invoices it at once
+// and the next period is a month away, see lease-dates.ts), records last month's Listrik after
+// those invoices exist, so no regular invoice bills it, and moves the tenant out today. The API
+// makes the final invoice in the move-out request. Then Detail penyewa and Penagihan must name
+// it. Pak Hendra is Admin of the whole of Griya Sejahtera.
 
 const GRIYA = "Griya Sejahtera";
 const SEARCH = "Cari penyewa atau unit…";
@@ -99,7 +101,7 @@ test.describe("Admin of the whole organization", () => {
     if (orgId === undefined) throw new Error("not on an organization's page");
     const today = jakartaToday(new Date());
 
-    // A tenant renting a kos unit from the 1st of last month, expecting Listrik from a meter.
+    // A tenant renting a kos unit since this day last month, expecting Listrik from a meter.
     const { listrik } = await findOrCreateMeteredTypes(page, orgId);
     const property = await findOrCreateProperty(page, orgId, testInfo, {
       base: "Tagihan Akhir",
@@ -134,7 +136,7 @@ test.describe("Admin of the whole organization", () => {
       {
         tenantId: tenant.id,
         unitId: unit.id,
-        startDate: `${monthFrom(-1)}-01`,
+        startDate: leasePeriodStart(-1),
         termMonths: 1,
         depositAmount: 0,
       },
@@ -148,7 +150,7 @@ test.describe("Admin of the whole organization", () => {
     );
     const metersPath = `/orgs/${orgId}/leases/${lease.id}/metered-charges`;
 
-    // The worker has made the regular invoices once the next one is a month ahead of this one;
+    // The worker has made the regular invoices once the next one is the period after this one;
     // only then does an amount recorded for last month stay unbilled.
     await expect
       .poll(
@@ -159,7 +161,7 @@ test.describe("Admin of the whole organization", () => {
             metersPath,
             200,
           );
-          return (nextInvoice?.period ?? "") > `${monthFrom(0)}-01`;
+          return (nextInvoice?.period ?? "") > leasePeriodStart(0);
         },
         { timeout: 20_000 },
       )

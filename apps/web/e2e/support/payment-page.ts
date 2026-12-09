@@ -21,6 +21,7 @@ import type {
 import { jakartaToday } from "../../src/lib/format/date";
 import { formatRupiah } from "../../src/lib/format/rupiah";
 import { projectDigit, projectWord } from "./projects";
+import { leasePeriodStart } from "./lease-dates";
 import { findOrCreateProperty } from "./property-fixtures";
 import type { SeededStaff } from "./staff";
 import { animationsSettled } from "./page-checks";
@@ -145,9 +146,9 @@ export type RentOptions = {
   unitBase: string;
 };
 
-// A tenant of the test's own in Griya Sejahtera, renting a kos room monthly since the 1st of
-// last month: the API bills last month (now debt) and this month. Polled until the worker has
-// made both invoices.
+// A tenant of the test's own in Griya Sejahtera, renting a kos room monthly since this day last
+// month (see lease-dates.ts): the API bills last month's period (now debt) and this month's, and
+// never next month's, whatever today's date. Polled until the worker has made both invoices.
 export async function rentSinceLastMonth(
   api: APIRequestContext,
   testInfo: TestInfo,
@@ -189,7 +190,7 @@ export async function rentSinceLastMonth(
   await call(api, "POST", `/orgs/${orgId}/leases`, 201, {
     tenantId: tenant.id,
     unitId: unit.id,
-    startDate: firstOfMonth(1),
+    startDate: leasePeriodStart(-1),
     termMonths: 1,
     depositAmount: 0,
   });

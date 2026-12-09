@@ -12,12 +12,13 @@ import type {
   TenantAccount,
   Unit,
 } from "../src/lib/api/generated/model";
-import { formatMonthYear, jakartaToday } from "../src/lib/format/date";
+import { formatMonthYear } from "../src/lib/format/date";
 import {
   animationsSettled,
   attachViewportScreenshot,
   trackOutsideRequests,
 } from "./support/page-checks";
+import { leasePeriodStart } from "./support/lease-dates";
 import { expectTouchTarget } from "./support/payment-page";
 import { projectDigit, projectWord } from "./support/projects";
 import { findOrCreateProperty } from "./support/property-fixtures";
@@ -28,8 +29,9 @@ import { HENDRA } from "./support/staff";
 // Detail penyewa are a sheet from the bottom on the phone, with Batal and the save button pinned
 // in view, that asks before a typed form closes unsaved; on iPad and desktop they stay the
 // centred dialog, at most 560px wide, they always were. Against the real API and its worker:
-// each test makes a tenant of its own who owes one invoice (a kos unit rented by the month from
-// the 1st). Nothing is saved; every form is closed unsaved.
+// each test makes a tenant of its own who owes one invoice (a kos unit rented by the month,
+// started in this month's period so it has no invoice for next month, see lease-dates.ts).
+// Nothing is saved; every form is closed unsaved.
 
 const GRIYA = "Griya Sejahtera";
 const REGION = "Uang penyewa";
@@ -120,7 +122,7 @@ async function openTenantWhoOwes(
   await call<Lease>(page, "POST", `/orgs/${orgId}/leases`, 201, {
     tenantId: tenant.id,
     unitId: unit.id,
-    startDate: `${jakartaToday(new Date()).slice(0, 7)}-01`,
+    startDate: leasePeriodStart(0),
     termMonths: 1,
     depositAmount: PRICE,
   });

@@ -21,6 +21,7 @@ import {
   attachViewportScreenshot,
   trackOutsideRequests,
 } from "./support/page-checks";
+import { leasePeriodStart } from "./support/lease-dates";
 import { projectDigit, projectWord } from "./support/projects";
 import { findOrCreateProperty } from "./support/property-fixtures";
 import { FIELD_TODAY_URL, ORG_HOME_URL } from "./support/shell";
@@ -66,15 +67,6 @@ function tenantNumber(testInfo: TestInfo, testDigit: number): string {
   const run = runId();
   const project = projectDigit(testInfo);
   return `0814-9${run.slice(0, 3)}-${run.slice(3)}${project}${testDigit}${testInfo.retry}`;
-}
-
-function firstOfThisMonth(): string {
-  return `${jakartaToday(new Date()).slice(0, 7)}-01`;
-}
-
-function firstOfLastMonth(): string {
-  const [year = 0, month = 1] = jakartaToday(new Date()).split("-").map(Number);
-  return new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 10);
 }
 
 // Setup through the API, as the signed-in member (the page's cookies).
@@ -253,15 +245,18 @@ test.describe("Admin of the whole organization", () => {
       if (isLinkPost(request)) posts.push(request.url());
     });
     const orgId = await openOrganization(page, GRIYA);
-    // Started the 1st of last month: last month's invoice and this month's are both open.
+    // Started this day last month: last month's invoice and this month's are both open. Both
+    // dates are read once, so a run that crosses midnight in Jakarta still agrees with itself.
+    const startDate = leasePeriodStart(-1);
+    const currentPeriod = leasePeriodStart(0);
     const { tenant, account } = await makeTenant(page, testInfo, orgId, {
       digit: 1,
       name: "Wartini Rahayu",
-      startDate: firstOfLastMonth(),
+      startDate,
       invoices: 2,
     });
     const thisMonth = account.invoices.find(
-      (invoice) => invoice.period === firstOfThisMonth(),
+      (invoice) => invoice.period === currentPeriod,
     );
     if (thisMonth === undefined) throw new Error("no invoice this month");
     expect(
@@ -308,7 +303,7 @@ test.describe("Admin of the whole organization", () => {
     const opened = await readAsTenant(browser, testInfo, firstToken);
     expect(opened.invoice.id).toBe(thisMonth.id);
     // The page's heading, "Bayar tagihan <bulan ini>", names this period.
-    expect(opened.invoice.period).toBe(firstOfThisMonth());
+    expect(opened.invoice.period).toBe(currentPeriod);
     expect(formatMonthYear(opened.invoice.period)).toBe(
       formatMonthYear(thisMonth.period),
     );
@@ -354,7 +349,7 @@ test.describe("Admin of the whole organization", () => {
     const { tenant } = await makeTenant(page, testInfo, orgId, {
       digit: 2,
       name: "Yanto Saputra",
-      startDate: firstOfThisMonth(),
+      startDate: leasePeriodStart(0),
       invoices: 1,
     });
     await openTenantPage(page, orgId, tenant);
@@ -406,7 +401,7 @@ test.describe("Admin of the whole organization", () => {
       {
         digit: 3,
         name: "Yusuf Ramadhan",
-        startDate: firstOfThisMonth(),
+        startDate: leasePeriodStart(0),
         invoices: 1,
       },
     );

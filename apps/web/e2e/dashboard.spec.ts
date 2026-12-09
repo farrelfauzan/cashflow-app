@@ -23,6 +23,7 @@ import {
   attachFullPageScreenshot,
   trackOutsideRequests,
 } from "./support/page-checks";
+import { leasePeriodStart } from "./support/lease-dates";
 import { minBodyFontPx, projectDigit, projectWord } from "./support/projects";
 import { findOrCreateProperty } from "./support/property-fixtures";
 import {
@@ -67,12 +68,6 @@ function tenantNumber(testInfo: TestInfo): string {
   const run = runId();
   const project = projectDigit(testInfo);
   return `0814-2${run.slice(0, 3)}-${run.slice(3)}${project}0${testInfo.retry}`;
-}
-
-// The first day of this month in Jakarta: the dashboard's month holds the invoices whose period
-// starts in it.
-function firstOfThisMonth(): string {
-  return `${jakartaToday(new Date()).slice(0, 7)}-01`;
 }
 
 // Setup through the API, as the signed-in member (the page's cookies).
@@ -237,7 +232,9 @@ test.describe("Admin of the whole organization", () => {
     await call<Lease>(page, "POST", `/orgs/${orgId}/leases`, 201, {
       tenantId: tenant.id,
       unitId: unit.id,
-      startDate: firstOfThisMonth(),
+      // Started in this month's period, so the lease has this month's invoice only
+      // (lease-dates.ts).
+      startDate: leasePeriodStart(0),
       termMonths: 1,
       depositAmount: 950_000,
     });
@@ -263,9 +260,10 @@ test.describe("Admin of the whole organization", () => {
       reason,
     });
     account = await call<TenantAccount>(page, "GET", accountPath, 200);
+    // The dashboard's month holds the invoices whose period starts in it.
     const owedThisMonth = account.invoices
       .filter((invoice) =>
-        invoice.period.startsWith(firstOfThisMonth().slice(0, 7)),
+        invoice.period.startsWith(leasePeriodStart(0).slice(0, 7)),
       )
       .reduce((sum, invoice) => sum + invoice.outstanding, 0);
     expect(owedThisMonth).toBeGreaterThan(0);

@@ -25,13 +25,14 @@ import {
   trackOutsideRequests,
 } from "./support/page-checks";
 import { minBodyFontPx, projectDigit, projectWord } from "./support/projects";
+import { leasePeriodStart } from "./support/lease-dates";
 import { findOrCreateProperty } from "./support/property-fixtures";
 import { ORG_HOME_URL } from "./support/shell";
 import { HENDRA } from "./support/staff";
 
 // "Catat meteran" (W14) on Detail penyewa, against the real API and its worker. Each test makes
-// its own kos unit, tenant and lease, started on the 1st of last month in Jakarta, expecting
-// Listrik and Air from a meter. Every amount and date checked is read from the API, never
+// its own kos unit, tenant and lease, started this day last month in Jakarta (lease-dates.ts),
+// expecting Listrik and Air from a meter. Every amount and date checked is read from the API, never
 // hard-coded. Pak Hendra is Admin of the whole of Griya Sejahtera (charge:record) and Supervisor
 // in Kost Putri Anggrek (no charge:record).
 
@@ -132,9 +133,10 @@ type Fixture = {
   metersPath: string;
 };
 
-// A tenant renting a kos unit from the 1st of last month, expecting Listrik and Air. By default
+// A tenant renting a kos unit since this day last month, expecting Listrik and Air. By default
 // it waits until the worker has made the lease's invoices, so an amount recorded afterwards goes
-// on a later one. With `billNextMonth` the lease is billed only from next month, so nothing is
+// on a later one: the next period starts a month from now, so no invoice is made during the
+// test. With `billNextMonth` the lease is billed only from next month's period, so nothing is
 // invoiced yet.
 async function makeLease(
   page: Page,
@@ -171,7 +173,7 @@ async function makeLease(
       terms: [{ months: 1, price: 1_000_000 }],
     },
   );
-  const startDate = `${monthFrom(-1)}-01`;
+  const startDate = leasePeriodStart(-1);
   const created = await call<Lease>(
     page,
     "POST",
@@ -184,7 +186,7 @@ async function makeLease(
       termMonths: 1,
       depositAmount: 0,
       ...(options.billNextMonth === true
-        ? { billedFrom: `${monthFrom(1)}-01` }
+        ? { billedFrom: leasePeriodStart(1) }
         : {}),
     },
   );
@@ -197,7 +199,7 @@ async function makeLease(
   );
   const metersPath = `/orgs/${orgId}/leases/${lease.id}/metered-charges`;
   if (options.billNextMonth !== true) {
-    // The next invoice is this month's until the worker has made it.
+    // The next invoice is this period's until the worker has made it.
     await expect
       .poll(
         async () => {
@@ -207,7 +209,7 @@ async function makeLease(
             metersPath,
             200,
           );
-          return (nextInvoice?.period ?? "") > `${monthFrom(0)}-01`;
+          return (nextInvoice?.period ?? "") > leasePeriodStart(0);
         },
         { timeout: 20_000 },
       )
