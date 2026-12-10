@@ -259,6 +259,31 @@ make admin ARGS='set-broken-promise-threshold -org <organization id> -n 3'
 It applies from the next promise that closes broken and is in the organization's audit log as
 `settings:update` on `organization/<organization id>`.
 
+### Set an organization's payroll settings and expense threshold
+
+Payroll is computed, approved and paid on three days of the month (decision 57: the 25th, the
+27th and the last day by default), and commission is a fixed amount per invoice paid on time
+(decision 58: Rp10.000, counted on full payment, no grace days by default). Until the settings
+screen exists, the platform operator changes them with `cmd/admin`, in any environment; a flag
+left out keeps its current value:
+
+```bash
+make admin ARGS='set-payroll-settings -org <organization id> -compute-day 25 -approve-by-day 27 -pay-day 0 -commission-mode full -commission-amount 10000 -commission-grace-days 0'
+```
+
+Days are 1 to 28; `-approve-by-day` and `-pay-day` also take 0 for the month's last day. The days
+must come in order (compute, then approve-by, then pay), `-commission-mode` is `full` or
+`installment`, and `-commission-grace-days` is 0 to 31. It prints every payroll setting it stored.
+
+Expenses above the organization's approval threshold wait for the Supervisor (decision 60,
+Rp1.000.000 by default):
+
+```bash
+make admin ARGS='set-expense-threshold -org <organization id> -amount 1000000'
+```
+
+Both are in the organization's audit log as `settings:update` on `organization/<organization id>`.
+
 ### Login codes for end-to-end tests (development only)
 
 With `WHATSAPP_PROVIDER=devlog`, set `DEVLOG_FILE=/path/to/devlog.jsonl` and the API also appends

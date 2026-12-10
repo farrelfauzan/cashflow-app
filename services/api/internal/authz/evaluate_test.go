@@ -193,7 +193,8 @@ func TestBuiltinRoleMatrix(t *testing.T) {
 			"charge:read", "charge:record", "invoice:read", "invoice:create", "invoice:send-reminder", "invoice:share",
 			"payment:read", "payment:record", "payment:check", "payment:proof",
 			"correction:read", "correction:create", "promise:read", "promise:create",
-			"visit:read", "cash:read", "payroll:read", "payroll:check", "payroll:record",
+			"visit:read", "cash:read", "employee:read", "employee:manage",
+			"payroll:read", "payroll:check", "payroll:record",
 			"payslip:read", "expense:read", "expense:create",
 			"ledger:read", "report:read", "audit:read", "distribution:read",
 		), "role:assign"),
@@ -317,6 +318,42 @@ func TestPromises(t *testing.T) {
 	require.False(t, IsSensitive(ActionPromiseRead))
 }
 
+// TestEmployees checks employee:read and employee:manage the way the payroll service asks: on the
+// whole organization, never on a property (decision 59).
+func TestEmployees(t *testing.T) {
+	t.Parallel()
+	admin, karyawan, supervisor := principal(t, RoleAdmin), principal(t, RoleKaryawan), principal(t, RoleSupervisor)
+	limitedRole, ok := BuiltinRole(RoleAdmin)
+	require.True(t, ok)
+	melati := uuid.New()
+	limitedRole.Property = melati
+	limited := Principal{UserID: uuid.New(), Roles: []Role{limitedRole}, Properties: []uuid.UUID{melati}}
+	employee := Resource{Type: "employee", ID: uuid.NewString()}
+	tests := []struct {
+		name   string
+		p      Principal
+		action string
+		want   bool
+	}{
+		{"admin reads", admin, ActionEmployeeRead, true},
+		{"admin manages", admin, ActionEmployeeManage, true},
+		{"supervisor reads", supervisor, ActionEmployeeRead, true},
+		{"supervisor never manages", supervisor, ActionEmployeeManage, false},
+		{"karyawan may not read", karyawan, ActionEmployeeRead, false},
+		{"karyawan may not manage", karyawan, ActionEmployeeManage, false},
+		{"an admin limited to a property may not read", limited, ActionEmployeeRead, false},
+		{"an admin limited to a property may not manage", limited, ActionEmployeeManage, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, tc.want, Evaluate(tc.p, Request{Action: tc.action, Resource: employee}).Allowed)
+		})
+	}
+	require.True(t, IsSensitive(ActionEmployeeManage), "every employee change is audited")
+	require.False(t, IsSensitive(ActionEmployeeRead))
+}
+
 func TestCapabilitiesCoverTheWholeCatalog(t *testing.T) {
 	caps := Capabilities(Principal{})
 	require.Len(t, caps, len(Actions()))
@@ -384,7 +421,10 @@ func TestLimitedRoleOnOrganizationWideActions(t *testing.T) {
 
 	t.Run("a limited role reports deny, as the server answers", func(t *testing.T) {
 		p := Principal{UserID: uuid.New(), Roles: []Role{limited}}
-		for _, action := range []string{ActionMemberRead, ActionMemberInvite, ActionMemberManage, ActionRoleAssign, "settings:update", "organization:read"} {
+		for _, action := range []string{
+			ActionMemberRead, ActionMemberInvite, ActionMemberManage, ActionRoleAssign, "settings:update", "organization:read",
+			ActionEmployeeRead, ActionEmployeeManage, "payroll:read", "payroll:check", "payroll:record", "payslip:read",
+		} {
 			require.Equal(t, AccessDeny, AccessTo(p, action), action)
 		}
 		d := Evaluate(p, Request{Action: ActionMemberRead, Resource: Resource{Type: "member"}})

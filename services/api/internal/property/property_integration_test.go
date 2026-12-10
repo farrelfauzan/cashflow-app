@@ -16,6 +16,7 @@ import (
 
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/authz"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/member"
+	"github.com/farrelfauzan/cashflow-app/services/api/internal/payroll"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/platform/store/dbgen"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/property"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/tenant"
@@ -418,6 +419,19 @@ func TestPropertiesStayInsideTheirOrganization(t *testing.T) {
 	require.NoError(t, err)
 	_, err = env.Properties.Create(ctx, adminA, property.PropertyInput{Name: "Melati", Kind: property.KindKos})
 	require.NoError(t, err)
+	// B's employee, pay and lease collector history, for the table-by-table check below.
+	_, err = env.Payroll.Create(ctx, adminB, payroll.NewEmployee{
+		Details:   payroll.Details{Name: "Pak Slamet", PropertyID: &propB.ID, MembershipID: &adminB.MembershipID},
+		StartedOn: day(2026, 10, 1), BasePay: 2_000_000,
+	})
+	require.NoError(t, err)
+	tenantB, err := env.Tenants.Create(ctx, adminB, tenant.Input{Name: "Rina Wulandari", Phone: "081263205001"})
+	require.NoError(t, err)
+	_, err = env.Tenants.CreateLease(ctx, adminB, tenant.NewLease{
+		TenantID: tenantB.ID, UnitID: unitB.ID, TermMonths: 1,
+		Terms: tenant.Terms{StartDate: tenant.Today(env.Clock), CollectorMemberID: adminB.MembershipID},
+	})
+	require.NoError(t, err)
 
 	t.Run("A's admin sees only A's properties", func(t *testing.T) {
 		props, err := env.AllProperties(ctx, adminA)
@@ -485,6 +499,9 @@ func TestPropertiesStayInsideTheirOrganization(t *testing.T) {
 		require.Contains(t, tables, "property")
 		require.Contains(t, tables, "unit")
 		require.Contains(t, tables, "unit_price")
+		require.Contains(t, tables, "employee")
+		require.Contains(t, tables, "employee_pay")
+		require.Contains(t, tables, "lease_collector_change")
 
 		for _, table := range tables {
 			err := env.Store.WithOrgTx(ctx, a.ID, func(tx pgx.Tx) error {

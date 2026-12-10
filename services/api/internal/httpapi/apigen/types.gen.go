@@ -117,6 +117,24 @@ func (e CheckTransferProofUploadStatus) Valid() bool {
 	}
 }
 
+// Defines values for EmployeeStatus.
+const (
+	EmployeeStatusActive EmployeeStatus = "active"
+	EmployeeStatusEnded  EmployeeStatus = "ended"
+)
+
+// Valid indicates whether the value is a known member of the EmployeeStatus enum.
+func (e EmployeeStatus) Valid() bool {
+	switch e {
+	case EmployeeStatusActive:
+		return true
+	case EmployeeStatusEnded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FieldDueReason.
 const (
 	FieldDueReasonDueInDays FieldDueReason = "due_in_days"
@@ -654,6 +672,30 @@ func (e ListCashDepositsParamsStatus) Valid() bool {
 	case ListCashDepositsParamsStatusConfirmed:
 		return true
 	case ListCashDepositsParamsStatusPending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListEmployeesParamsSort.
+const (
+	ListEmployeesParamsSortMinusName      ListEmployeesParamsSort = "-name"
+	ListEmployeesParamsSortMinusStartedOn ListEmployeesParamsSort = "-startedOn"
+	ListEmployeesParamsSortName           ListEmployeesParamsSort = "name"
+	ListEmployeesParamsSortStartedOn      ListEmployeesParamsSort = "startedOn"
+)
+
+// Valid indicates whether the value is a known member of the ListEmployeesParamsSort enum.
+func (e ListEmployeesParamsSort) Valid() bool {
+	switch e {
+	case ListEmployeesParamsSortMinusName:
+		return true
+	case ListEmployeesParamsSortMinusStartedOn:
+		return true
+	case ListEmployeesParamsSortName:
+		return true
+	case ListEmployeesParamsSortStartedOn:
 		return true
 	default:
 		return false
@@ -1515,6 +1557,169 @@ type DashboardCorrection struct {
 type DismissCheckItemRequest struct {
 	// Note Why it is taken off the queue.
 	Note string `json:"note"`
+}
+
+// Employee defines model for Employee.
+type Employee struct {
+	CommissionEligible bool      `json:"commissionEligible"`
+	CreatedAt          time.Time `json:"createdAt"`
+
+	// CurrentBasePay The monthly base pay in force today (Asia/Jakarta), in rupiah. Absent before the first one applies.
+	CurrentBasePay *int64              `json:"currentBasePay,omitempty"`
+	EndedOn        *openapi_types.Date `json:"endedOn,omitempty"`
+	Id             openapi_types.UUID  `json:"id"`
+	JobTitle       string              `json:"jobTitle"`
+
+	// MemberName The linked member's name.
+	MemberName *string `json:"memberName,omitempty"`
+
+	// MembershipId Absent when the employee has no account.
+	MembershipId *openapi_types.UUID `json:"membershipId,omitempty"`
+	Name         string              `json:"name"`
+
+	// Phone E.164. Absent when unknown.
+	Phone *string `json:"phone,omitempty"`
+
+	// PropertyId Absent when the employee works at every property.
+	PropertyId   *openapi_types.UUID `json:"propertyId,omitempty"`
+	PropertyName *string             `json:"propertyName,omitempty"`
+	StartedOn    openapi_types.Date  `json:"startedOn"`
+
+	// Status ended once the employee's last day (endedOn) is before today, Asia/Jakarta; active otherwise.
+	Status    EmployeeStatus `json:"status"`
+	UpdatedAt time.Time      `json:"updatedAt"`
+}
+
+// EmployeeCreate defines model for EmployeeCreate.
+type EmployeeCreate struct {
+	// BasePay Monthly base pay in rupiah, effective from startedOn.
+	//
+	// Example: 2500000
+	BasePay int64 `json:"basePay"`
+
+	// CommissionEligible Earns collection commission. Needs a membershipId.
+	CommissionEligible *bool `json:"commissionEligible,omitempty"`
+
+	// JobTitle Free text: Penagih, Penjaga, Perawatan.
+	//
+	// Example: Penjaga
+	JobTitle *string `json:"jobTitle,omitempty"`
+
+	// MembershipId The member of the app this employee is, if any. One employee per member.
+	MembershipId *openapi_types.UUID `json:"membershipId,omitempty"`
+
+	// Name Example: Pak Slamet
+	Name string `json:"name"`
+
+	// Phone WhatsApp number for the payslip, an Indonesian mobile number in any common format; stored as E.164. Empty, null or left out means none.
+	//
+	//
+	// Example: 0812-3456-7890
+	Phone *string `json:"phone,omitempty"`
+
+	// PropertyId The property the employee works at; null or left out means every property.
+	PropertyId *openapi_types.UUID `json:"propertyId,omitempty"`
+
+	// StartedOn The first day worked. Never changes.
+	//
+	// Example: 2026-12-01
+	StartedOn openapi_types.Date `json:"startedOn"`
+}
+
+// EmployeeDetails defines model for EmployeeDetails.
+type EmployeeDetails struct {
+	// CommissionEligible Earns collection commission. Needs a membershipId.
+	CommissionEligible *bool `json:"commissionEligible,omitempty"`
+
+	// JobTitle Free text: Penagih, Penjaga, Perawatan.
+	//
+	// Example: Penjaga
+	JobTitle *string `json:"jobTitle,omitempty"`
+
+	// MembershipId The member of the app this employee is, if any. One employee per member.
+	MembershipId *openapi_types.UUID `json:"membershipId,omitempty"`
+
+	// Name Example: Pak Slamet
+	Name string `json:"name"`
+
+	// Phone WhatsApp number for the payslip, an Indonesian mobile number in any common format; stored as E.164. Empty, null or left out means none.
+	//
+	//
+	// Example: 0812-3456-7890
+	Phone *string `json:"phone,omitempty"`
+
+	// PropertyId The property the employee works at; null or left out means every property.
+	PropertyId *openapi_types.UUID `json:"propertyId,omitempty"`
+}
+
+// EmployeePage defines model for EmployeePage.
+type EmployeePage struct {
+	Items []Employee `json:"items"`
+
+	// Page The page returned, from 1.
+	Page     int `json:"page"`
+	PageSize int `json:"pageSize"`
+
+	// Total Every row matching the filters that the member may see, on all pages.
+	Total int `json:"total"`
+}
+
+// EmployeePay defines model for EmployeePay.
+type EmployeePay struct {
+	// BasePay Example: 2500000
+	BasePay       int64              `json:"basePay"`
+	EffectiveFrom openapi_types.Date `json:"effectiveFrom"`
+	Id            openapi_types.UUID `json:"id"`
+	RecordedAt    time.Time          `json:"recordedAt"`
+
+	// RecordedByName The member who recorded it.
+	RecordedByName *string `json:"recordedByName,omitempty"`
+}
+
+// EmployeePayHistory An employee's whole base pay history, the latest effective date first and, on the same date, the latest recorded first. Rows are never changed or removed. A plain array: an employee gathers a few rows a year.
+type EmployeePayHistory = []EmployeePay
+
+// EmployeePayInput defines model for EmployeePayInput.
+type EmployeePayInput struct {
+	// BasePay Example: 2750000
+	BasePay int64 `json:"basePay"`
+
+	// EffectiveFrom The first day it applies, on or after startedOn and, when set, on or before endedOn.
+	//
+	// Example: 2027-01-01
+	EffectiveFrom openapi_types.Date `json:"effectiveFrom"`
+}
+
+// EmployeeStatus ended once the employee's last day (endedOn) is before today, Asia/Jakarta; active otherwise.
+type EmployeeStatus string
+
+// EmployeeUpdate defines model for EmployeeUpdate.
+type EmployeeUpdate struct {
+	// CommissionEligible Earns collection commission. Needs a membershipId.
+	CommissionEligible *bool `json:"commissionEligible,omitempty"`
+
+	// EndedOn The last day worked, on or after startedOn; null or left out clears it.
+	EndedOn *openapi_types.Date `json:"endedOn,omitempty"`
+
+	// JobTitle Free text: Penagih, Penjaga, Perawatan.
+	//
+	// Example: Penjaga
+	JobTitle *string `json:"jobTitle,omitempty"`
+
+	// MembershipId The member of the app this employee is, if any. One employee per member.
+	MembershipId *openapi_types.UUID `json:"membershipId,omitempty"`
+
+	// Name Example: Pak Slamet
+	Name string `json:"name"`
+
+	// Phone WhatsApp number for the payslip, an Indonesian mobile number in any common format; stored as E.164. Empty, null or left out means none.
+	//
+	//
+	// Example: 0812-3456-7890
+	Phone *string `json:"phone,omitempty"`
+
+	// PropertyId The property the employee works at; null or left out means every property.
+	PropertyId *openapi_types.UUID `json:"propertyId,omitempty"`
 }
 
 // Error defines model for Error.
@@ -3259,6 +3464,9 @@ type CheckItemId = openapi_types.UUID
 // DepositId defines model for DepositId.
 type DepositId = openapi_types.UUID
 
+// EmployeeId defines model for EmployeeId.
+type EmployeeId = openapi_types.UUID
+
 // InvoiceId defines model for InvoiceId.
 type InvoiceId = openapi_types.UUID
 
@@ -3330,6 +3538,28 @@ type GetDashboardParams struct {
 	// Period A month, YYYY-MM; this month in Asia/Jakarta when empty. A bad value is a 400 with field period.
 	Period *Period `form:"period,omitempty" json:"period,omitempty"`
 }
+
+// ListEmployeesParams defines parameters for ListEmployees.
+type ListEmployeesParams struct {
+	// Page The page to return, from 1. A page past the last has no items.
+	Page     *Page     `form:"page,omitempty" json:"page,omitempty"`
+	PageSize *PageSize `form:"pageSize,omitempty" json:"pageSize,omitempty"`
+
+	// Q Search text, ignoring case; empty means no search.
+	Q *Search `form:"q,omitempty" json:"q,omitempty"`
+
+	// PropertyId Keeps the employees of this property (not those of every property).
+	PropertyId *openapi_types.UUID `form:"propertyId,omitempty" json:"propertyId,omitempty"`
+
+	// Status active, or ended (their last day, endedOn, is before today in Asia/Jakarta).
+	Status *EmployeeStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	// Sort By name (the default) or start date; a leading - reverses it.
+	Sort *ListEmployeesParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
+}
+
+// ListEmployeesParamsSort defines parameters for ListEmployees.
+type ListEmployeesParamsSort string
 
 // ListMyCashDepositsParams defines parameters for ListMyCashDeposits.
 type ListMyCashDepositsParams struct {
@@ -3547,6 +3777,15 @@ type DismissCheckItemJSONRequestBody = DismissCheckItemRequest
 
 // CreateCorrectionJSONRequestBody defines body for CreateCorrection for application/json ContentType.
 type CreateCorrectionJSONRequestBody = CorrectionInput
+
+// CreateEmployeeJSONRequestBody defines body for CreateEmployee for application/json ContentType.
+type CreateEmployeeJSONRequestBody = EmployeeCreate
+
+// UpdateEmployeeJSONRequestBody defines body for UpdateEmployee for application/json ContentType.
+type UpdateEmployeeJSONRequestBody = EmployeeUpdate
+
+// SetEmployeePayJSONRequestBody defines body for SetEmployeePay for application/json ContentType.
+type SetEmployeePayJSONRequestBody = EmployeePayInput
 
 // RecordCashDepositJSONRequestBody defines body for RecordCashDeposit for application/json ContentType.
 type RecordCashDepositJSONRequestBody = CashDepositInput

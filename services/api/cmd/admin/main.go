@@ -61,6 +61,22 @@
 //
 // It applies from the next promise that closes broken. It runs in every environment.
 //
+// It sets an organization's payroll dates and commission rule (decisions 57 and 58) until the
+// settings screen exists; a flag left out keeps its current value:
+//
+//	admin set-payroll-settings -org 6f1c... -compute-day 25 -approve-by-day 27 -pay-day 0 \
+//	    -commission-mode full -commission-amount 10000 -commission-grace-days 0
+//
+// Days are 1 to 28, and 0 means the month's last day for -approve-by-day and -pay-day; they
+// come in order: compute, then approve-by, then pay. -commission-mode is full (counted when an
+// invoice is paid in full) or installment. It prints every payroll setting it stored.
+//
+// It sets the amount above which an expense waits for the Supervisor's approval (decision 60):
+//
+//	admin set-expense-threshold -org 6f1c... -amount 1000000
+//
+// Both are audited as settings:update with no acting member and run in every environment.
+//
 // Every command needs DATABASE_URL (the app role) and SECRETS_KEY.
 package main
 
@@ -104,7 +120,10 @@ const usage = `usage:
   admin run-day -day YYYY-MM-DD [-org ORGANIZATION_ID]   (development only: the daily jobs of that day)
   admin set-autogopay-key -org ORGANIZATION_ID   (reads the API key as one line from stdin)
   admin set-bank-account -org ORGANIZATION_ID -bank NAME -number NUMBER -holder NAME
-  admin set-broken-promise-threshold -org ORGANIZATION_ID -n 1..10`
+  admin set-broken-promise-threshold -org ORGANIZATION_ID -n 1..10
+  admin set-payroll-settings -org ORGANIZATION_ID [-compute-day 1..28] [-approve-by-day 0..28] [-pay-day 0..28]
+        [-commission-mode full|installment] [-commission-amount RUPIAH] [-commission-grace-days 0..31]
+  admin set-expense-threshold -org ORGANIZATION_ID -amount RUPIAH`
 
 // errNotDevelopment stops the demo commands anywhere but an explicit development environment.
 var errNotDevelopment = errors.New("demo commands only run with APP_ENV=development")
@@ -162,6 +181,10 @@ func run(ctx context.Context, args []string, e env) error {
 		return setBankAccount(ctx, args[1:], e)
 	case "set-broken-promise-threshold":
 		return setBrokenPromiseThreshold(ctx, args[1:], e)
+	case "set-payroll-settings":
+		return setPayrollSettings(ctx, args[1:], e)
+	case "set-expense-threshold":
+		return setExpenseThreshold(ctx, args[1:], e)
 	}
 	return errors.New(usage)
 }

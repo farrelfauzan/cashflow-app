@@ -67,6 +67,12 @@ const (
 	ActionVisitRecord = "visit:record"
 
 	ActionReportRead = "report:read"
+
+	// ActionEmployeeRead and ActionEmployeeManage are the organization's employees and their base
+	// pay history (decision 59): list and read them, and add, change or give a new base pay. Both
+	// are checked on the whole organization (employee is in orgWideResources).
+	ActionEmployeeRead   = "employee:read"
+	ActionEmployeeManage = "employee:manage"
 )
 
 // catalog lists every action the app knows, by resource. A policy may only name these, or
@@ -88,6 +94,7 @@ var catalog = map[string][]string{
 	"promise":      {"read", "create"},
 	"visit":        {"read", "record"},
 	"cash":         {"read", "record", "deposit"},
+	"employee":     {"read", "manage"},
 	"payroll":      {"read", "check", "approve", "record"},
 	"payslip":      {"read"},
 	"expense":      {"read", "create", "approve"},
@@ -105,6 +112,10 @@ var orgWideResources = map[string]bool{
 	"settings":     true,
 	"member":       true,
 	"role":         true,
+	// Employees, payroll runs and payslips belong to the whole organization (decision 59).
+	"employee": true,
+	"payroll":  true,
+	"payslip":  true,
 }
 
 var allActions = func() []string {
@@ -146,6 +157,7 @@ var sensitive = map[string]bool{
 	"promise:create":      true,
 	"cash:record":         true,
 	"cash:deposit":        true,
+	"employee:manage":     true,
 	"payroll:check":       true,
 	"payroll:approve":     true,
 	"payroll:record":      true,

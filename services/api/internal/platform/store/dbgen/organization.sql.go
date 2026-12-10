@@ -14,7 +14,7 @@ import (
 const createOrganization = `-- name: CreateOrganization :one
 INSERT INTO organization (id, name, display_name)
 VALUES ($1, $2, $3)
-RETURNING id, name, display_name, created_at, broken_promise_threshold
+RETURNING id, name, display_name, created_at, broken_promise_threshold, payroll_compute_day, payroll_approve_by_day, payroll_pay_day, commission_mode, commission_amount, commission_grace_days, expense_approval_threshold
 `
 
 type CreateOrganizationParams struct {
@@ -32,6 +32,13 @@ func (q *Queries) CreateOrganization(ctx context.Context, arg CreateOrganization
 		&i.DisplayName,
 		&i.CreatedAt,
 		&i.BrokenPromiseThreshold,
+		&i.PayrollComputeDay,
+		&i.PayrollApproveByDay,
+		&i.PayrollPayDay,
+		&i.CommissionMode,
+		&i.CommissionAmount,
+		&i.CommissionGraceDays,
+		&i.ExpenseApprovalThreshold,
 	)
 	return i, err
 }
@@ -48,7 +55,7 @@ func (q *Queries) GetBrokenPromiseThreshold(ctx context.Context, id uuid.UUID) (
 }
 
 const getOrganization = `-- name: GetOrganization :one
-SELECT id, name, display_name, created_at, broken_promise_threshold FROM organization WHERE id = $1
+SELECT id, name, display_name, created_at, broken_promise_threshold, payroll_compute_day, payroll_approve_by_day, payroll_pay_day, commission_mode, commission_amount, commission_grace_days, expense_approval_threshold FROM organization WHERE id = $1
 `
 
 func (q *Queries) GetOrganization(ctx context.Context, id uuid.UUID) (Organization, error) {
@@ -60,6 +67,45 @@ func (q *Queries) GetOrganization(ctx context.Context, id uuid.UUID) (Organizati
 		&i.DisplayName,
 		&i.CreatedAt,
 		&i.BrokenPromiseThreshold,
+		&i.PayrollComputeDay,
+		&i.PayrollApproveByDay,
+		&i.PayrollPayDay,
+		&i.CommissionMode,
+		&i.CommissionAmount,
+		&i.CommissionGraceDays,
+		&i.ExpenseApprovalThreshold,
+	)
+	return i, err
+}
+
+const getPayrollSettings = `-- name: GetPayrollSettings :one
+SELECT payroll_compute_day, payroll_approve_by_day, payroll_pay_day, commission_mode,
+       commission_amount, commission_grace_days, expense_approval_threshold
+FROM organization WHERE id = $1
+`
+
+type GetPayrollSettingsRow struct {
+	PayrollComputeDay        int16
+	PayrollApproveByDay      int16
+	PayrollPayDay            int16
+	CommissionMode           string
+	CommissionAmount         int64
+	CommissionGraceDays      int16
+	ExpenseApprovalThreshold int64
+}
+
+// The payroll and expense settings (decisions 57, 58 and 60).
+func (q *Queries) GetPayrollSettings(ctx context.Context, id uuid.UUID) (GetPayrollSettingsRow, error) {
+	row := q.db.QueryRow(ctx, getPayrollSettings, id)
+	var i GetPayrollSettingsRow
+	err := row.Scan(
+		&i.PayrollComputeDay,
+		&i.PayrollApproveByDay,
+		&i.PayrollPayDay,
+		&i.CommissionMode,
+		&i.CommissionAmount,
+		&i.CommissionGraceDays,
+		&i.ExpenseApprovalThreshold,
 	)
 	return i, err
 }
@@ -75,6 +121,56 @@ type SetBrokenPromiseThresholdParams struct {
 
 func (q *Queries) SetBrokenPromiseThreshold(ctx context.Context, arg SetBrokenPromiseThresholdParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setBrokenPromiseThreshold, arg.Threshold, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setExpenseApprovalThreshold = `-- name: SetExpenseApprovalThreshold :execrows
+UPDATE organization SET expense_approval_threshold = $1 WHERE id = $2
+`
+
+type SetExpenseApprovalThresholdParams struct {
+	Threshold int64
+	ID        uuid.UUID
+}
+
+func (q *Queries) SetExpenseApprovalThreshold(ctx context.Context, arg SetExpenseApprovalThresholdParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setExpenseApprovalThreshold, arg.Threshold, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setPayrollSettings = `-- name: SetPayrollSettings :execrows
+UPDATE organization SET payroll_compute_day = $1, payroll_approve_by_day = $2,
+       payroll_pay_day = $3, commission_mode = $4,
+       commission_amount = $5, commission_grace_days = $6
+WHERE id = $7
+`
+
+type SetPayrollSettingsParams struct {
+	ComputeDay          int16
+	ApproveByDay        int16
+	PayDay              int16
+	CommissionMode      string
+	CommissionAmount    int64
+	CommissionGraceDays int16
+	ID                  uuid.UUID
+}
+
+func (q *Queries) SetPayrollSettings(ctx context.Context, arg SetPayrollSettingsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setPayrollSettings,
+		arg.ComputeDay,
+		arg.ApproveByDay,
+		arg.PayDay,
+		arg.CommissionMode,
+		arg.CommissionAmount,
+		arg.CommissionGraceDays,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}

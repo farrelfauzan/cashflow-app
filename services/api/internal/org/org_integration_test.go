@@ -143,3 +143,76 @@ func TestFindForMember(t *testing.T) {
 		require.NotErrorIs(t, err, org.ErrNotFound)
 	})
 }
+
+// TestPayrollSettings stores the payroll and expense settings, audits each change as a platform
+// action, and refuses invalid ones before writing anything. The database's own checks back the
+// service up.
+func TestPayrollSettings(t *testing.T) {
+	ctx := context.Background()
+	env := testenv.New(t)
+	o := env.CreateOrg(t, "Griya Sejahtera", "0812721")
+
+	ps, err := env.Orgs.PayrollSettings(ctx, o.ID)
+	require.NoError(t, err)
+	require.Equal(t, org.PayrollSettings{
+		ComputeDay: 25, ApproveByDay: 27, PayDay: org.LastDayOfMonth,
+		CommissionMode: org.CommissionFull, CommissionAmount: 10_000, CommissionGraceDays: 0,
+	}, ps, "the defaults of decisions 57 and 58")
+	threshold, err := env.Orgs.ExpenseThreshold(ctx, o.ID)
+	require.NoError(t, err)
+	require.Equal(t, org.DefaultExpenseThreshold, threshold)
+
+	audited := func(t *testing.T) int {
+		t.Helper()
+		n := 0
+		for _, a := range env.AuditLog(t, o.ID) {
+			if a.Action == "settings:update" && a.Resource == "organization/"+o.ID.String() {
+				require.Equal(t, "allow", a.Decision)
+				require.False(t, a.ActorStaffUserID.Valid, "the operator tool has no acting member")
+				n++
+			}
+		}
+		return n
+	}
+
+	want := org.PayrollSettings{
+		ComputeDay: 20, ApproveByDay: 0, PayDay: 0,
+		CommissionMode: org.CommissionInstallment, CommissionAmount: 15_000, CommissionGraceDays: 3,
+	}
+	require.NoError(t, env.Orgs.SetPayrollSettings(ctx, o.ID, want))
+	got, err := env.Orgs.PayrollSettings(ctx, o.ID)
+	require.NoError(t, err)
+	require.Equal(t, want, got)
+	require.Equal(t, 1, audited(t))
+
+	require.NoError(t, env.Orgs.SetExpenseThreshold(ctx, o.ID, 2_500_000))
+	threshold, err = env.Orgs.ExpenseThreshold(ctx, o.ID)
+	require.NoError(t, err)
+	require.Equal(t, int64(2_500_000), threshold)
+	require.Equal(t, 2, audited(t))
+
+	t.Run("invalid settings change nothing", func(t *testing.T) {
+		err := env.Orgs.SetPayrollSettings(ctx, o.ID, org.PayrollSettings{ComputeDay: 27, ApproveByDay: 25, CommissionMode: org.CommissionFull})
+		require.ErrorIs(t, err, org.ErrInvalidSettings)
+		require.ErrorIs(t, env.Orgs.SetExpenseThreshold(ctx, o.ID, -1), org.ErrInvalidSettings)
+		got, err := env.Orgs.PayrollSettings(ctx, o.ID)
+		require.NoError(t, err)
+		require.Equal(t, want, got)
+		require.Equal(t, 2, audited(t))
+	})
+
+	t.Run("an unknown organization", func(t *testing.T) {
+		require.ErrorIs(t, env.Orgs.SetPayrollSettings(ctx, uuid.New(), want), org.ErrOrganizationNotFound)
+		require.ErrorIs(t, env.Orgs.SetExpenseThreshold(ctx, uuid.New(), 1), org.ErrOrganizationNotFound)
+		_, err := env.Orgs.PayrollSettings(ctx, uuid.New())
+		require.ErrorIs(t, err, org.ErrOrganizationNotFound)
+	})
+
+	t.Run("the database refuses days out of order", func(t *testing.T) {
+		err := env.Store.WithOrgTx(ctx, o.ID, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, "UPDATE organization SET payroll_approve_by_day = 10 WHERE id = $1", o.ID)
+			return err
+		})
+		require.ErrorContains(t, err, "organization_payroll_days_in_order")
+	})
+}

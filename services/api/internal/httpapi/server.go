@@ -24,6 +24,7 @@ import (
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/member"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/messaging/telegram"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/paylink"
+	"github.com/farrelfauzan/cashflow-app/services/api/internal/payroll"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/promise"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/property"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/qris"
@@ -77,6 +78,8 @@ type Deps struct {
 	Visits *visit.Service
 	// CheckQueue reads and answers Antrean cek (S6-6).
 	CheckQueue *checkqueue.Service
+	// Payroll keeps the organization's employees and their base pay history (P7-1).
+	Payroll *payroll.Service
 	// Webhooks handles AutoGoPay's callbacks.
 	Webhooks *qris.Webhook
 	// TelegramCodes makes the payment page's one-time Telegram deep links (decision 42, demo
@@ -233,6 +236,12 @@ func New(d Deps) *Server {
 				r.Post("/uploads", s.createUpload)
 				r.Get("/uploads/{uploadID}", s.getUpload)
 				r.Post("/uploads/{uploadID}/complete", s.completeUpload)
+				r.Get("/employees", s.listEmployees)
+				r.Post("/employees", s.createEmployee)
+				r.Get("/employees/{employeeID}", s.getEmployee)
+				r.Put("/employees/{employeeID}", s.updateEmployee)
+				r.Get("/employees/{employeeID}/pay", s.listEmployeePay)
+				r.Post("/employees/{employeeID}/pay", s.setEmployeePay)
 				r.Post("/imports/tenants", s.importTenants)
 				r.Get("/imports/tenants/template", s.tenantImportTemplate)
 			})
