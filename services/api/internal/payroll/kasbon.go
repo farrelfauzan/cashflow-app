@@ -284,7 +284,7 @@ func (s *Service) validRepayment(in RepaymentInput) (RepaymentInput, error) {
 	case in.RequestID == uuid.Nil:
 		return in, &InputError{Field: "requestId", Message: "requestId wajib diisi."}
 	case in.Amount <= 0 || in.Amount > MaxBasePay:
-		return in, &InputError{Field: "amount", Message: "Jumlah pelunasan harus lebih dari Rp0."}
+		return in, &InputError{Field: "amount", Message: "Jumlah pelunasan harus Rp1 sampai Rp1.000.000.000.000."}
 	case in.ReceivedOn.IsZero():
 		return in, &InputError{Field: "receivedOn", Message: "Tanggal pelunasan wajib diisi."}
 	case in.ReceivedOn.After(s.today()):

@@ -83,8 +83,9 @@ CREATE POLICY kasbon_repayment_org ON kasbon_repayment USING (organization_id = 
 -- A repayment never takes a kasbon below zero, whoever writes it. It first locks the kasbon's
 -- employee (the row the payroll service locks too), so two repayments of the same employee's
 -- kasbon run one after the other, and each sum below sees the rows committed before it (each
--- statement of a volatile function takes a new snapshot). Runs as the caller: row-level security
--- applies as for any other read.
+-- statement of a volatile function takes a new snapshot under READ COMMITTED, which every writer
+-- must keep: under REPEATABLE READ the sum misses a repayment committed while it waited). Runs as
+-- the caller: row-level security applies as for any other read.
 -- +goose StatementBegin
 CREATE FUNCTION kasbon_repayment_within_amount() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE

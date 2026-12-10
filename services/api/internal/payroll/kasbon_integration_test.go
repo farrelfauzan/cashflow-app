@@ -448,6 +448,89 @@ func TestKasbonRepaymentTrigger(t *testing.T) {
 	})
 }
 
+// TestConcurrentKasbonRepayments: two repayments of the same kasbon that each fit alone but not
+// together never both go through, through the service or straight into the table.
+func TestConcurrentKasbonRepayments(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	slamet := w.create(t, payroll.NewEmployee{Details: payroll.Details{Name: "Pak Slamet"}, StartedOn: day(2026, 10, 1), BasePay: 2_000_000})
+
+	t.Run("through the service, one is refused", func(t *testing.T) {
+		k := w.kasbon(t, slamet.ID, payroll.KasbonInput{Amount: 600_000, Installment: 200_000, GivenOn: day(2026, 10, 10), Method: payroll.MethodCash})
+		errs := make(chan error, 2)
+		for range 2 {
+			go func() {
+				_, _, err := w.env.Payroll.RecordKasbonRepayment(ctx, w.admin, slamet.ID, k.ID,
+					payroll.RepaymentInput{Amount: 400_000, ReceivedOn: day(2026, 10, 20), RequestID: uuid.New()})
+				errs <- err
+			}()
+		}
+		var refused int
+		for range 2 {
+			if err := <-errs; err != nil {
+				require.ErrorIs(t, err, payroll.ErrRepaymentAboveOutstanding)
+				refused++
+			}
+		}
+		require.Equal(t, 1, refused)
+		list, err := w.env.Payroll.ListKasbon(ctx, w.admin, slamet.ID)
+		require.NoError(t, err)
+		for _, got := range list {
+			if got.ID == k.ID {
+				require.Equal(t, int64(400_000), got.Repaid)
+			}
+		}
+	})
+
+	t.Run("straight into the table, the trigger waits for the first and refuses the second", func(t *testing.T) {
+		k := w.kasbon(t, slamet.ID, payroll.KasbonInput{Amount: 600_000, Installment: 200_000, GivenOn: day(2026, 10, 10), Method: payroll.MethodCash})
+		insert := func(tx pgx.Tx) error {
+			_, err := dbgen.New(tx).InsertKasbonCashRepayment(ctx, dbgen.InsertKasbonCashRepaymentParams{
+				ID: uuid.New(), OrganizationID: w.org.ID, KasbonID: k.ID, Amount: 400_000, ReceivedOn: day(2026, 10, 21),
+				RequestID: uuid.NullUUID{UUID: uuid.New(), Valid: true}, RecordedByStaffUserID: w.org.Admin.UserID,
+			})
+			return err
+		}
+		inserted, release, firstDone := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+		go func() {
+			firstDone <- w.env.Store.WithOrgTx(ctx, w.org.ID, func(tx pgx.Tx) error {
+				if err := insert(tx); err != nil {
+					return err
+				}
+				close(inserted)
+				<-release // hold the employee lock until the second insert waits on it
+				return nil
+			})
+		}()
+		<-inserted
+		secondDone := make(chan error, 1)
+		go func() {
+			secondDone <- w.env.Store.WithOrgTx(ctx, w.org.ID, insert)
+		}()
+		require.Eventually(t, func() bool { return w.lockWaits(t) > 0 }, 10*time.Second, 20*time.Millisecond,
+			"the second insert waits for the first one's lock")
+		close(release)
+		require.NoError(t, <-firstDone)
+		err := <-secondDone
+		var pgErr *pgconn.PgError
+		require.True(t, errors.As(err, &pgErr), "expected a Postgres error, got %v", err)
+		require.Equal(t, "23514", pgErr.Code)
+		require.Equal(t, "kasbon_repayment_within_amount", pgErr.ConstraintName)
+	})
+}
+
+// lockWaits counts the database sessions waiting for a row lock.
+func (w world) lockWaits(t *testing.T) int {
+	t.Helper()
+	var n int
+	err := w.env.Store.WithOrgTx(context.Background(), w.org.ID, func(tx pgx.Tx) error {
+		return tx.QueryRow(context.Background(),
+			`SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`).Scan(&n)
+	})
+	require.NoError(t, err)
+	return n
+}
+
 // TestKasbonAndAdjustmentTablesAreAppendOnly: the app role cannot change or remove kasbon,
 // repayments, adjustments or voids.
 func TestKasbonAndAdjustmentTablesAreAppendOnly(t *testing.T) {
