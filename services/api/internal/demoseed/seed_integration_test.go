@@ -20,6 +20,7 @@ import (
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/listing"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/member"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/paylink"
+	"github.com/farrelfauzan/cashflow-app/services/api/internal/payroll"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/property"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/secret"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/tenant"
@@ -36,6 +37,7 @@ func deps(env *testenv.Env) demoseed.Deps {
 		PastTenants:    tenant.NewService(env.Store, env.Authz, past, env.Billing, nil),
 		PayLinks:       paylink.NewService(env.Store, env.Authz, env.Clock, ""),
 		AutoGoPay:      autogopay.NewService(env.Store, demoKeyring, env.Authz, env.Clock),
+		Payroll:        env.Payroll,
 	}
 }
 
@@ -105,6 +107,14 @@ func snapshot(t *testing.T, env *testenv.Env, orgs ...uuid.UUID) map[uuid.UUID]m
 		})
 		require.NoError(t, err)
 		out[org] = state
+	}
+	return out
+}
+
+func employeeNames(es []payroll.Employee) []string {
+	out := make([]string, len(es))
+	for i, e := range es {
+		out[i] = e.Name
 	}
 	return out
 }
@@ -731,6 +741,39 @@ func TestSeedDemo(t *testing.T) {
 				require.Equal(t, uuid.Nil, l.CollectorMemberID)
 			}
 		}
+	})
+
+	t.Run("the employees, their pay, kasbon and adjustments", func(t *testing.T) {
+		griya, err := env.Payroll.List(ctx, adminA, payroll.ListQuery{})
+		require.NoError(t, err)
+		require.Equal(t, []string{"Mas Dimas Saputra", "Pak Udin Sumarno"}, employeeNames(griya.Items))
+		dimas, udin := griya.Items[0], griya.Items[1]
+		require.Equal(t, "Mas Dimas Saputra", *dimas.MemberName)
+		require.True(t, dimas.CommissionEligible)
+		require.Equal(t, int64(2_500_000), *dimas.CurrentBasePay)
+		require.Equal(t, int64(400_000), dimas.OutstandingKasbon)
+		require.Nil(t, udin.MembershipID)
+		require.Nil(t, udin.PropertyID)
+		require.Zero(t, udin.OutstandingKasbon)
+		thisMonth := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+		adj, err := env.Payroll.ListAdjustments(ctx, adminA, dimas.ID, thisMonth)
+		require.NoError(t, err)
+		require.Len(t, adj, 1)
+		require.Equal(t, payroll.AdjustmentOvertime, adj[0].Kind)
+
+		// Pak Hendra is the Supervisor of Kost Putri Anggrek: he reads its employees, edits none.
+		hendra := env.Principal(t, b.OrganizationID, env.UserID(t, "0812-0009-0001"))
+		anggrek, err := env.Payroll.List(ctx, hendra, payroll.ListQuery{})
+		require.NoError(t, err)
+		require.Equal(t, []string{"Mas Rudi Hartanto", "Pak Slamet Riyadi"}, employeeNames(anggrek.Items))
+		rudi := anggrek.Items[0]
+		require.Equal(t, int64(2_250_000), *rudi.CurrentBasePay)
+		require.Equal(t, int64(300_000), rudi.OutstandingKasbon)
+		pay, err := env.Payroll.ListPay(ctx, hendra, rudi.ID)
+		require.NoError(t, err)
+		require.Len(t, pay, 2)
+		_, err = env.Payroll.SetPay(ctx, hendra, rudi.ID, payroll.PayInput{BasePay: 1, EffectiveFrom: thisMonth})
+		require.ErrorIs(t, err, authz.ErrForbidden)
 	})
 }
 
