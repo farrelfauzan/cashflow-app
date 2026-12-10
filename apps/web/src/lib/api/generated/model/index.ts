@@ -188,6 +188,7 @@ export * from './paymentReceipt';
 export * from './paymentReceiptStatus';
 export * from './paymentResult';
 export * from './payrollAdjustment';
+export * from './payrollAdjustmentAllowedActionsItem';
 export * from './payrollAdjustmentInput';
 export * from './payrollAdjustmentKind';
 export * from './payrollAdjustmentList';

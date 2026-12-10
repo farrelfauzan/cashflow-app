@@ -80,8 +80,11 @@ type Employee struct {
 	CurrentBasePay *int64
 	// OutstandingKasbon is what is left to repay of every kasbon, in rupiah; 0 when none.
 	OutstandingKasbon int64
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	// NextKasbonDeduction is what the next payslip deducts for kasbon before the take-home floor:
+	// each open kasbon's instalment, or what is left of it when less; 0 when none is open.
+	NextKasbonDeduction int64
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
 }
 
 // Details are what createEmployee and updateEmployee both set.
@@ -218,7 +221,8 @@ func (s *Service) List(ctx context.Context, p authz.Principal, lq ListQuery) (li
 			return err
 		}
 		for i := range out.Items {
-			out.Items[i].OutstandingKasbon = owed[out.Items[i].ID]
+			k := owed[out.Items[i].ID]
+			out.Items[i].OutstandingKasbon, out.Items[i].NextKasbonDeduction = k.Outstanding, k.NextDeduction
 		}
 		return nil
 	})
@@ -520,20 +524,20 @@ func (s *Service) load(ctx context.Context, q *dbgen.Queries, org, id uuid.UUID)
 	if err != nil {
 		return Employee{}, err
 	}
-	e.OutstandingKasbon = owed[id]
+	e.OutstandingKasbon, e.NextKasbonDeduction = owed[id].Outstanding, owed[id].NextDeduction
 	return e, nil
 }
 
-// outstandingKasbon returns, by employee, what is left to repay of their kasbon; an employee
-// without any is absent.
-func outstandingKasbon(ctx context.Context, q *dbgen.Queries, org uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]int64, error) {
+// outstandingKasbon returns, by employee, what is left to repay of their kasbon and the next
+// deduction; an employee without any is absent.
+func outstandingKasbon(ctx context.Context, q *dbgen.Queries, org uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]dbgen.ListEmployeeOutstandingKasbonRow, error) {
 	rows, err := q.ListEmployeeOutstandingKasbon(ctx, dbgen.ListEmployeeOutstandingKasbonParams{OrganizationID: org, EmployeeIds: ids})
 	if err != nil {
 		return nil, fmt.Errorf("loading outstanding kasbon: %w", err)
 	}
-	out := make(map[uuid.UUID]int64, len(rows))
+	out := make(map[uuid.UUID]dbgen.ListEmployeeOutstandingKasbonRow, len(rows))
 	for _, r := range rows {
-		out[r.EmployeeID] = r.Outstanding
+		out[r.EmployeeID] = r
 	}
 	return out, nil
 }

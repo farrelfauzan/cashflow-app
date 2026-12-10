@@ -219,7 +219,8 @@ func toAPIEmployee(e payroll.Employee) apigen.Employee {
 		MembershipId: e.MembershipID, MemberName: e.MemberName,
 		CommissionEligible: e.CommissionEligible, StartedOn: openapi_types.Date{Time: e.StartedOn},
 		Status: apigen.EmployeeStatus(e.Status), CurrentBasePay: e.CurrentBasePay, OutstandingKasbon: e.OutstandingKasbon,
-		CreatedAt: e.CreatedAt, UpdatedAt: e.UpdatedAt,
+		NextKasbonDeduction: e.NextKasbonDeduction,
+		CreatedAt:           e.CreatedAt, UpdatedAt: e.UpdatedAt,
 	}
 	if e.EndedOn != nil {
 		out.EndedOn = &openapi_types.Date{Time: *e.EndedOn}

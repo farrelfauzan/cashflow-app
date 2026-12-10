@@ -208,7 +208,8 @@ func toAPIKasbon(k payroll.Kasbon) apigen.Kasbon {
 	out := apigen.Kasbon{
 		Id: k.ID, Amount: k.Amount, Installment: k.Installment, GivenOn: openapi_types.Date{Time: k.GivenOn},
 		Method: apigen.KasbonMethod(k.Method), Note: k.Note, Repaid: k.Repaid, Outstanding: k.Outstanding,
-		Status: apigen.KasbonStatus(k.Status), RecordedAt: k.RecordedAt, RecordedByName: k.RecordedByName,
+		NextDeduction: k.NextDeduction,
+		Status:        apigen.KasbonStatus(k.Status), RecordedAt: k.RecordedAt, RecordedByName: k.RecordedByName,
 		Repayments: make([]apigen.KasbonRepayment, len(k.Repayments)),
 	}
 	for i, r := range k.Repayments {
@@ -225,6 +226,10 @@ func toAPIAdjustment(a payroll.Adjustment) apigen.PayrollAdjustment {
 	out := apigen.PayrollAdjustment{
 		Id: a.ID, Month: a.Month.Format("2006-01"), Kind: apigen.PayrollAdjustmentKind(a.Kind), Amount: a.Amount,
 		Note: a.Note, RecordedAt: a.RecordedAt, RecordedByName: a.RecordedByName,
+		AllowedActions: make([]apigen.PayrollAdjustmentAllowedActions, len(a.AllowedActions)),
+	}
+	for i, action := range a.AllowedActions {
+		out.AllowedActions[i] = apigen.PayrollAdjustmentAllowedActions(action)
 	}
 	if a.Void != nil {
 		out.Void = &apigen.PayrollAdjustmentVoid{Reason: a.Void.Reason, VoidedAt: a.Void.VoidedAt, VoidedByName: a.Void.VoidedByName}

@@ -105,6 +105,7 @@ func TestCreateAndReadKasbon(t *testing.T) {
 		require.Equal(t, "Biaya sekolah anak", *first.Note)
 		require.Equal(t, int64(0), first.Repaid)
 		require.Equal(t, int64(600_000), first.Outstanding)
+		require.Equal(t, int64(200_000), first.NextDeduction, "the instalment")
 		require.Equal(t, payroll.KasbonOpen, first.Status)
 		require.Equal(t, w.org.Admin.Name, *first.RecordedByName)
 		require.Empty(t, first.Repayments)
@@ -123,7 +124,9 @@ func TestCreateAndReadKasbon(t *testing.T) {
 		require.Equal(t, second.ID, list[0].ID)
 		require.Nil(t, list[0].Note)
 		require.Equal(t, int64(300_000), list[0].Outstanding)
+		require.Equal(t, int64(300_000), list[0].NextDeduction)
 		require.Equal(t, first.ID, list[1].ID)
+		require.Equal(t, int64(200_000), list[1].NextDeduction)
 		require.Equal(t, int64(100_000), list[1].Repaid)
 		require.Equal(t, int64(500_000), list[1].Outstanding)
 		require.Equal(t, payroll.KasbonOpen, list[1].Status)
@@ -144,25 +147,27 @@ func TestCreateAndReadKasbon(t *testing.T) {
 
 	t.Run("the employee shows what is left of every kasbon", func(t *testing.T) {
 		tests := []struct {
-			name string
-			id   uuid.UUID
-			want int64
+			name           string
+			id             uuid.UUID
+			want, wantNext int64
 		}{
-			{"two kasbon, one partly repaid", slamet.ID, 800_000},
-			{"no kasbon", budi.ID, 0},
+			{"two kasbon, one partly repaid", slamet.ID, 800_000, 500_000},
+			{"no kasbon", budi.ID, 0, 0},
 		}
 		res, err := w.env.Payroll.List(ctx, w.supervisor, payroll.ListQuery{})
 		require.NoError(t, err)
-		listed := map[uuid.UUID]int64{}
+		listed := map[uuid.UUID]payroll.Employee{}
 		for _, e := range res.Items {
-			listed[e.ID] = e.OutstandingKasbon
+			listed[e.ID] = e
 		}
 		for _, tc := range tests {
 			t.Run(tc.name, func(t *testing.T) {
 				got, err := w.env.Payroll.Get(ctx, w.supervisor, tc.id)
 				require.NoError(t, err)
 				require.Equal(t, tc.want, got.OutstandingKasbon, "Get")
-				require.Equal(t, tc.want, listed[tc.id], "List")
+				require.Equal(t, tc.wantNext, got.NextKasbonDeduction, "Get")
+				require.Equal(t, tc.want, listed[tc.id].OutstandingKasbon, "List")
+				require.Equal(t, tc.wantNext, listed[tc.id].NextKasbonDeduction, "List")
 			})
 		}
 	})
@@ -377,6 +382,29 @@ func TestKasbonCashRepayments(t *testing.T) {
 	})
 }
 
+// TestKasbonNextDeduction: the next payslip deducts each open kasbon's instalment, or what is left
+// of it when less, and nothing for a paid one.
+func TestKasbonNextDeduction(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	slamet := w.create(t, payroll.NewEmployee{Details: payroll.Details{Name: "Pak Slamet"}, StartedOn: day(2026, 10, 1), BasePay: 2_000_000})
+	big := w.kasbon(t, slamet.ID, payroll.KasbonInput{Amount: 500_000, Installment: 200_000, GivenOn: day(2026, 10, 10), Method: payroll.MethodCash})
+	w.kasbon(t, slamet.ID, payroll.KasbonInput{Amount: 300_000, Installment: 100_000, GivenOn: day(2026, 10, 12), Method: payroll.MethodCash})
+
+	left := w.repay(t, slamet.ID, big.ID, 350_000, day(2026, 10, 20))
+	require.Equal(t, int64(150_000), left.NextDeduction, "what is left, below the instalment")
+	e, err := w.env.Payroll.Get(ctx, w.admin, slamet.ID)
+	require.NoError(t, err)
+	require.Equal(t, int64(450_000), e.OutstandingKasbon)
+	require.Equal(t, int64(250_000), e.NextKasbonDeduction)
+
+	paid := w.repay(t, slamet.ID, big.ID, 150_000, day(2026, 10, 21))
+	require.Zero(t, paid.NextDeduction)
+	e, err = w.env.Payroll.Get(ctx, w.admin, slamet.ID)
+	require.NoError(t, err)
+	require.Equal(t, int64(100_000), e.NextKasbonDeduction, "only the open one")
+}
+
 // TestKasbonRepaymentTrigger: the database refuses a repayment above what is left even when the
 // service is bypassed.
 func TestKasbonRepaymentTrigger(t *testing.T) {
@@ -475,6 +503,7 @@ func TestPayrollAdjustments(t *testing.T) {
 	require.Equal(t, "Lembur jaga malam", overtime.Note)
 	require.Equal(t, w.org.Admin.Name, *overtime.RecordedByName)
 	require.Nil(t, overtime.Void)
+	require.Equal(t, []string{payroll.ActionVoid}, overtime.AllowedActions, "the admin may void it")
 	bonus := w.adjustment(t, slamet.ID, payroll.AdjustmentInput{Month: day(2026, 11, 1), Kind: payroll.AdjustmentBonus, Amount: 250_000, Note: "Bonus target"})
 	deduction := w.adjustment(t, slamet.ID, payroll.AdjustmentInput{Month: day(2026, 11, 1), Kind: payroll.AdjustmentDeduction, Amount: 50_000, Note: "Pecah gelas"})
 	w.adjustment(t, budi.ID, payroll.AdjustmentInput{Month: day(2026, 11, 1), Kind: payroll.AdjustmentBonus, Amount: 75_000, Note: "Bonus"})
@@ -491,6 +520,10 @@ func TestPayrollAdjustments(t *testing.T) {
 		require.Equal(t, []uuid.UUID{overtime.ID, bonus.ID, deduction.ID}, ids)
 		require.Equal(t, []string{payroll.AdjustmentOvertime, payroll.AdjustmentBonus, payroll.AdjustmentDeduction}, kinds)
 		require.Equal(t, []int64{150_000, 250_000, 50_000}, []int64{list[0].Amount, list[1].Amount, list[2].Amount})
+		for _, a := range list {
+			require.Empty(t, a.AllowedActions, "the Supervisor may not void")
+			require.NotNil(t, a.AllowedActions)
+		}
 	})
 
 	t.Run("another month's list is empty", func(t *testing.T) {
@@ -646,6 +679,12 @@ func TestVoidPayrollAdjustment(t *testing.T) {
 		require.Equal(t, w.org.Admin.Name, *got.Void.VoidedByName)
 		require.False(t, got.Void.VoidedAt.IsZero())
 		require.Equal(t, int64(500_000), got.Amount)
+		require.Empty(t, got.AllowedActions, "a voided one cannot be voided again")
+
+		mine, err := w.env.Payroll.ListAdjustments(ctx, w.admin, slamet.ID, day(2026, 11, 1))
+		require.NoError(t, err)
+		require.Empty(t, mine[0].AllowedActions)
+		require.Equal(t, []string{payroll.ActionVoid}, mine[1].AllowedActions)
 
 		list, err := w.env.Payroll.ListAdjustments(ctx, w.supervisor, slamet.ID, day(2026, 11, 1))
 		require.NoError(t, err)

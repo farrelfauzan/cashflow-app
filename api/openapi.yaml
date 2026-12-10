@@ -2855,7 +2855,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "409":
-          description: "request_id_reused (field requestId)"
+          description: >
+            request_id_reused (field requestId). From P7-4 also payroll_approved (field month):
+            that month's payroll run is approved, so it is frozen.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -2899,7 +2901,9 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "409":
-          description: "payroll_adjustment_voided: it was voided already"
+          description: >
+            payroll_adjustment_voided: it was voided already. From P7-4 also payroll_approved: its
+            month's payroll run is approved, so it is frozen.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -3779,7 +3783,7 @@ components:
 
     Employee:
       type: object
-      required: [id, name, jobTitle, commissionEligible, startedOn, status, outstandingKasbon, createdAt, updatedAt]
+      required: [id, name, jobTitle, commissionEligible, startedOn, status, outstandingKasbon, nextKasbonDeduction, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -3801,6 +3805,13 @@ components:
           type: integer
           format: int64
           description: What is left to repay of every kasbon ("Sisa kasbon"), in rupiah; 0 when none.
+        nextKasbonDeduction:
+          type: integer
+          format: int64
+          description: >
+            What the next payslip deducts for kasbon ("dipotong ... tiap gajian"): the sum over open
+            kasbon of the installment, or what is left when less. The payslip may deduct less, so
+            take-home pay never goes below zero. 0 when no kasbon is open.
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
 
@@ -3892,7 +3903,7 @@ components:
 
     Kasbon:
       type: object
-      required: [id, amount, installment, givenOn, method, repaid, outstanding, status, recordedAt, repayments]
+      required: [id, amount, installment, givenOn, method, repaid, outstanding, nextDeduction, status, recordedAt, repayments]
       properties:
         id: { type: string, format: uuid }
         amount: { type: integer, format: int64, example: 600000 }
@@ -3902,6 +3913,12 @@ components:
         note: { type: string }
         repaid: { type: integer, format: int64, description: "The sum of the repayments." }
         outstanding: { type: integer, format: int64, description: "amount − repaid: what is left to repay." }
+        nextDeduction:
+          type: integer
+          format: int64
+          description: >
+            What the next payslip deducts for this kasbon: installment, or outstanding when less; 0
+            once paid. An estimate: the payslip may deduct less to keep take-home pay above zero.
         status:
           type: string
           enum: [open, paid]
@@ -3975,7 +3992,7 @@ components:
 
     PayrollAdjustment:
       type: object
-      required: [id, month, kind, amount, note, recordedAt]
+      required: [id, month, kind, amount, note, recordedAt, allowedActions]
       properties:
         id: { type: string, format: uuid }
         month: { type: string, example: "2026-12", description: "YYYY-MM" }
@@ -3985,6 +4002,16 @@ components:
         recordedAt: { type: string, format: date-time }
         recordedByName: { type: string }
         void: { $ref: "#/components/schemas/PayrollAdjustmentVoid" }
+        allowedActions:
+          type: array
+          description: >
+            What the caller may do with it now: void while it is not voided and the caller may
+            manage the employee; from P7-4, not once its month's payroll run is approved. Visibility
+            only: the API still checks.
+          items:
+            type: string
+            enum: [void]
+            x-enum-varnames: [AdjustmentActionVoid]
 
     PayrollAdjustmentVoid:
       type: object

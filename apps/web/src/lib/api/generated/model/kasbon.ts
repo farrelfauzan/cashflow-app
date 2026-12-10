@@ -19,6 +19,8 @@ export interface Kasbon {
   repaid: number;
   /** amount − repaid: what is left to repay. */
   outstanding: number;
+  /** What the next payslip deducts for this kasbon: installment, or outstanding when less; 0 once paid. An estimate: the payslip may deduct less to keep take-home pay above zero. */
+  nextDeduction: number;
   /** open while outstanding is above 0. */
   status: KasbonStatus;
   recordedAt: string;

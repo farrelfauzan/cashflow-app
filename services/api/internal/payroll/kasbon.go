@@ -59,9 +59,12 @@ type Kasbon struct {
 	Method      string    // MethodCash or MethodTransfer
 	Note        *string
 	Repaid      int64
-	Outstanding int64  // Amount − Repaid
-	Status      string // KasbonOpen or KasbonPaid
-	RecordedAt  time.Time
+	Outstanding int64 // Amount − Repaid
+	// NextDeduction is what the next payslip deducts before the take-home floor: the instalment,
+	// or Outstanding when less (0 once paid).
+	NextDeduction int64
+	Status        string // KasbonOpen or KasbonPaid
+	RecordedAt    time.Time
 	// RecordedByName is the member who recorded it.
 	RecordedByName *string
 	// Repayments are the earliest first.
@@ -360,6 +363,7 @@ func toKasbon(r dbgen.GetEmployeeKasbonRow, repayments []Repayment) Kasbon {
 	if k.Repayments == nil {
 		k.Repayments = []Repayment{}
 	}
+	k.NextDeduction = min(k.Installment, k.Outstanding)
 	if k.Outstanding == 0 {
 		k.Status = KasbonPaid
 	}

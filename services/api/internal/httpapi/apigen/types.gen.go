@@ -480,6 +480,21 @@ func (e PaymentReceiptStatus) Valid() bool {
 	}
 }
 
+// Defines values for PayrollAdjustmentAllowedActions.
+const (
+	AdjustmentActionVoid PayrollAdjustmentAllowedActions = "void"
+)
+
+// Valid indicates whether the value is a known member of the PayrollAdjustmentAllowedActions enum.
+func (e PayrollAdjustmentAllowedActions) Valid() bool {
+	switch e {
+	case AdjustmentActionVoid:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PayrollAdjustmentKind.
 const (
 	AdjustmentBonus     PayrollAdjustmentKind = "bonus"
@@ -1670,6 +1685,9 @@ type Employee struct {
 	MembershipId *openapi_types.UUID `json:"membershipId,omitempty"`
 	Name         string              `json:"name"`
 
+	// NextKasbonDeduction What the next payslip deducts for kasbon ("dipotong ... tiap gajian"): the sum over open kasbon of the installment, or what is left when less. The payslip may deduct less, so take-home pay never goes below zero. 0 when no kasbon is open.
+	NextKasbonDeduction int64 `json:"nextKasbonDeduction"`
+
 	// OutstandingKasbon What is left to repay of every kasbon ("Sisa kasbon"), in rupiah; 0 when none.
 	OutstandingKasbon int64 `json:"outstandingKasbon"`
 
@@ -2258,7 +2276,10 @@ type Kasbon struct {
 	// Installment Example: 200000
 	Installment int64        `json:"installment"`
 	Method      KasbonMethod `json:"method"`
-	Note        *string      `json:"note,omitempty"`
+
+	// NextDeduction What the next payslip deducts for this kasbon: installment, or outstanding when less; 0 once paid. An estimate: the payslip may deduct less to keep take-home pay above zero.
+	NextDeduction int64   `json:"nextDeduction"`
+	Note          *string `json:"note,omitempty"`
 
 	// Outstanding amount − repaid: what is left to repay.
 	Outstanding int64     `json:"outstanding"`
@@ -3025,8 +3046,10 @@ type PaymentResult struct {
 
 // PayrollAdjustment defines model for PayrollAdjustment.
 type PayrollAdjustment struct {
-	Amount int64              `json:"amount"`
-	Id     openapi_types.UUID `json:"id"`
+	// AllowedActions What the caller may do with it now: void while it is not voided and the caller may manage the employee; from P7-4, not once its month's payroll run is approved. Visibility only: the API still checks.
+	AllowedActions []PayrollAdjustmentAllowedActions `json:"allowedActions"`
+	Amount         int64                             `json:"amount"`
+	Id             openapi_types.UUID                `json:"id"`
 
 	// Kind overtime (lembur) and bonus add to the payslip; deduction (potongan lain) takes off.
 	Kind PayrollAdjustmentKind `json:"kind"`
@@ -3042,6 +3065,9 @@ type PayrollAdjustment struct {
 	// Void Present once voided; a voided adjustment no longer counts.
 	Void *PayrollAdjustmentVoid `json:"void,omitempty"`
 }
+
+// PayrollAdjustmentAllowedActions defines model for PayrollAdjustment.AllowedActions.
+type PayrollAdjustmentAllowedActions string
 
 // PayrollAdjustmentInput defines model for PayrollAdjustmentInput.
 type PayrollAdjustmentInput struct {

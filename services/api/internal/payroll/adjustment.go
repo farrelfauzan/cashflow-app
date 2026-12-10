@@ -40,7 +40,12 @@ type Adjustment struct {
 	RecordedByName *string
 	// Void is set once the adjustment is voided; it then no longer counts.
 	Void *AdjustmentVoid
+	// AllowedActions are what the caller may do with it now: ActionVoid, or none.
+	AllowedActions []string
 }
+
+// ActionVoid is the action on an adjustment that voidPayrollAdjustment takes.
+const ActionVoid = "void"
 
 // AdjustmentVoid says who voided an adjustment, when and why.
 type AdjustmentVoid struct {
@@ -82,7 +87,7 @@ func (s *Service) ListAdjustments(ctx context.Context, p authz.Principal, employ
 		}
 		out = make([]Adjustment, len(rows))
 		for i, r := range rows {
-			out[i] = toAdjustment(dbgen.GetEmployeeAdjustmentRow(r))
+			out[i] = withActions(p, employeeID, toAdjustment(dbgen.GetEmployeeAdjustmentRow(r)))
 		}
 		return nil
 	})
@@ -141,12 +146,12 @@ func (s *Service) CreateAdjustment(ctx context.Context, p authz.Principal, emplo
 		return err
 	})
 	if errors.Is(err, errRepeat) {
-		return out, false, nil
+		return withActions(p, employeeID, out), false, nil
 	}
 	if err != nil {
 		return Adjustment{}, false, err
 	}
-	return out, true, nil
+	return withActions(p, employeeID, out), true, nil
 }
 
 // VoidAdjustment voids a wrong adjustment with a reason, once (else ErrAdjustmentVoided). The row
@@ -189,7 +194,18 @@ func (s *Service) VoidAdjustment(ctx context.Context, p authz.Principal, employe
 		out, err = getAdjustment(ctx, q, org, employeeID, adjustmentID)
 		return err
 	})
-	return out, err
+	return withActions(p, employeeID, out), err
+}
+
+// withActions sets what p may do with the adjustment now: void it while it is not voided and p
+// may manage the employee. It evaluates the policy without auditing; the void itself is checked
+// and audited. P7-4 also leaves out a month whose run is approved.
+func withActions(p authz.Principal, employeeID uuid.UUID, a Adjustment) Adjustment {
+	a.AllowedActions = []string{}
+	if a.ID != uuid.Nil && a.Void == nil && authz.Allowed(p, request(authz.ActionEmployeeManage, employeeID)) {
+		a.AllowedActions = append(a.AllowedActions, ActionVoid)
+	}
+	return a
 }
 
 func validAdjustment(in AdjustmentInput) (AdjustmentInput, error) {

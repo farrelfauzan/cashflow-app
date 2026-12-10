@@ -4,6 +4,7 @@
  * Cashflow API
  * OpenAPI spec version: 0.1.0
  */
+import type { PayrollAdjustmentAllowedActionsItem } from './payrollAdjustmentAllowedActionsItem';
 import type { PayrollAdjustmentKind } from './payrollAdjustmentKind';
 import type { PayrollAdjustmentVoid } from './payrollAdjustmentVoid';
 
@@ -17,4 +18,6 @@ export interface PayrollAdjustment {
   recordedAt: string;
   recordedByName?: string;
   void?: PayrollAdjustmentVoid;
+  /** What the caller may do with it now: void while it is not voided and the caller may manage the employee; from P7-4, not once its month's payroll run is approved. Visibility only: the API still checks. */
+  allowedActions: PayrollAdjustmentAllowedActionsItem[];
 }

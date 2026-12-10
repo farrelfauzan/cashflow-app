@@ -129,10 +129,12 @@ WHERE organization_id = @organization_id AND employee_id = ANY(@employee_ids::uu
 ORDER BY employee_id, effective_from DESC, seq DESC;
 
 -- name: ListEmployeeOutstandingKasbon :many
--- For each of the employees with kasbon, what is left to repay: every kasbon's amount minus its
--- repayments. An employee without kasbon has no row.
+-- For each of the employees with kasbon, what is left to repay (every kasbon's amount minus its
+-- repayments) and what the next payslip deducts before the take-home floor (each open kasbon's
+-- instalment, or what is left of it when that is less). An employee without kasbon has no row.
 SELECT k.employee_id,
-       (sum(k.amount) - coalesce(sum(r.repaid), 0))::bigint AS outstanding
+       sum(k.amount - coalesce(r.repaid, 0))::bigint AS outstanding,
+       sum(least(k.installment, k.amount - coalesce(r.repaid, 0)))::bigint AS next_deduction
 FROM kasbon k
 LEFT JOIN (
     SELECT kr.kasbon_id, sum(kr.amount) AS repaid FROM kasbon_repayment kr

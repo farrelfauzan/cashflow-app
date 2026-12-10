@@ -778,7 +778,8 @@ func (q *Queries) ListEmployeeKasbonRepayments(ctx context.Context, arg ListEmpl
 
 const listEmployeeOutstandingKasbon = `-- name: ListEmployeeOutstandingKasbon :many
 SELECT k.employee_id,
-       (sum(k.amount) - coalesce(sum(r.repaid), 0))::bigint AS outstanding
+       sum(k.amount - coalesce(r.repaid, 0))::bigint AS outstanding,
+       sum(least(k.installment, k.amount - coalesce(r.repaid, 0)))::bigint AS next_deduction
 FROM kasbon k
 LEFT JOIN (
     SELECT kr.kasbon_id, sum(kr.amount) AS repaid FROM kasbon_repayment kr
@@ -794,12 +795,14 @@ type ListEmployeeOutstandingKasbonParams struct {
 }
 
 type ListEmployeeOutstandingKasbonRow struct {
-	EmployeeID  uuid.UUID
-	Outstanding int64
+	EmployeeID    uuid.UUID
+	Outstanding   int64
+	NextDeduction int64
 }
 
-// For each of the employees with kasbon, what is left to repay: every kasbon's amount minus its
-// repayments. An employee without kasbon has no row.
+// For each of the employees with kasbon, what is left to repay (every kasbon's amount minus its
+// repayments) and what the next payslip deducts before the take-home floor (each open kasbon's
+// instalment, or what is left of it when that is less). An employee without kasbon has no row.
 func (q *Queries) ListEmployeeOutstandingKasbon(ctx context.Context, arg ListEmployeeOutstandingKasbonParams) ([]ListEmployeeOutstandingKasbonRow, error) {
 	rows, err := q.db.Query(ctx, listEmployeeOutstandingKasbon, arg.OrganizationID, arg.EmployeeIds)
 	if err != nil {
@@ -809,7 +812,7 @@ func (q *Queries) ListEmployeeOutstandingKasbon(ctx context.Context, arg ListEmp
 	var items []ListEmployeeOutstandingKasbonRow
 	for rows.Next() {
 		var i ListEmployeeOutstandingKasbonRow
-		if err := rows.Scan(&i.EmployeeID, &i.Outstanding); err != nil {
+		if err := rows.Scan(&i.EmployeeID, &i.Outstanding, &i.NextDeduction); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

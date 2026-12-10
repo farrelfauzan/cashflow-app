@@ -183,6 +183,7 @@ func TestKasbonAndAdjustmentsOverHTTP(t *testing.T) {
 		require.Equal(t, "2026-11", adjustment.Month)
 		require.Equal(t, apigen.PayrollAdjustmentKind("overtime"), adjustment.Kind)
 		require.Nil(t, adjustment.Void)
+		require.Contains(t, string(body), `"allowedActions":["void"]`)
 
 		resp, body = admin.do(http.MethodPost, adjustmentsPath, in)
 		require.Equal(t, http.StatusOK, resp.StatusCode, "a replay answers 200: "+string(body))
@@ -254,6 +255,7 @@ func TestKasbonAndAdjustmentsOverHTTP(t *testing.T) {
 		require.NotNil(t, got.Void)
 		require.Equal(t, "Salah input", got.Void.Reason)
 		require.Equal(t, o.Admin.Name, *got.Void.VoidedByName)
+		require.Contains(t, string(body), `"allowedActions":[]`)
 
 		resp, body = admin.do(http.MethodPost, voidPath, map[string]any{"reason": "Lagi"})
 		requireError(t, resp, body, http.StatusConflict, "payroll_adjustment_voided", "")
@@ -274,6 +276,7 @@ func TestKasbonAndAdjustmentsOverHTTP(t *testing.T) {
 		require.Equal(t, http.StatusOK, resp.StatusCode, string(body))
 		require.Equal(t, int64(350_000), decode[apigen.Employee](t, body).OutstandingKasbon)
 		require.Contains(t, string(body), `"outstandingKasbon":350000`)
+		require.Contains(t, string(body), `"nextKasbonDeduction":200000`)
 
 		resp, body = admin.do(http.MethodGet, orgPath+"/employees", nil)
 		require.Equal(t, http.StatusOK, resp.StatusCode, string(body))
