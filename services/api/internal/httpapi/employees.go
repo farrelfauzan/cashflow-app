@@ -218,7 +218,7 @@ func toAPIEmployee(e payroll.Employee) apigen.Employee {
 		PropertyId: e.PropertyID, PropertyName: e.PropertyName,
 		MembershipId: e.MembershipID, MemberName: e.MemberName,
 		CommissionEligible: e.CommissionEligible, StartedOn: openapi_types.Date{Time: e.StartedOn},
-		Status: apigen.EmployeeStatus(e.Status), CurrentBasePay: e.CurrentBasePay,
+		Status: apigen.EmployeeStatus(e.Status), CurrentBasePay: e.CurrentBasePay, OutstandingKasbon: e.OutstandingKasbon,
 		CreatedAt: e.CreatedAt, UpdatedAt: e.UpdatedAt,
 	}
 	if e.EndedOn != nil {

@@ -419,11 +419,26 @@ func TestPropertiesStayInsideTheirOrganization(t *testing.T) {
 	require.NoError(t, err)
 	_, err = env.Properties.Create(ctx, adminA, property.PropertyInput{Name: "Melati", Kind: property.KindKos})
 	require.NoError(t, err)
-	// B's employee, pay and lease collector history, for the table-by-table check below.
-	_, err = env.Payroll.Create(ctx, adminB, payroll.NewEmployee{
+	// B's employee, pay, kasbon, adjustments and lease collector history, for the table-by-table
+	// check below.
+	slametB, err := env.Payroll.Create(ctx, adminB, payroll.NewEmployee{
 		Details:   payroll.Details{Name: "Pak Slamet", PropertyID: &propB.ID, MembershipID: &adminB.MembershipID},
 		StartedOn: day(2026, 10, 1), BasePay: 2_000_000,
 	})
+	require.NoError(t, err)
+	kasbonB, _, err := env.Payroll.CreateKasbon(ctx, adminB, slametB.ID, payroll.KasbonInput{
+		Amount: 600_000, Installment: 200_000, GivenOn: day(2026, 10, 10), Method: payroll.MethodCash, RequestID: uuid.New(),
+	})
+	require.NoError(t, err)
+	_, _, err = env.Payroll.RecordKasbonRepayment(ctx, adminB, slametB.ID, kasbonB.ID, payroll.RepaymentInput{
+		Amount: 100_000, ReceivedOn: day(2026, 10, 20), RequestID: uuid.New(),
+	})
+	require.NoError(t, err)
+	adjustmentB, _, err := env.Payroll.CreateAdjustment(ctx, adminB, slametB.ID, payroll.AdjustmentInput{
+		Month: day(2026, 11, 1), Kind: payroll.AdjustmentBonus, Amount: 100_000, Note: "Bonus", RequestID: uuid.New(),
+	})
+	require.NoError(t, err)
+	_, err = env.Payroll.VoidAdjustment(ctx, adminB, slametB.ID, adjustmentB.ID, "Salah input")
 	require.NoError(t, err)
 	tenantB, err := env.Tenants.Create(ctx, adminB, tenant.Input{Name: "Rina Wulandari", Phone: "081263205001"})
 	require.NoError(t, err)
@@ -502,6 +517,10 @@ func TestPropertiesStayInsideTheirOrganization(t *testing.T) {
 		require.Contains(t, tables, "employee")
 		require.Contains(t, tables, "employee_pay")
 		require.Contains(t, tables, "lease_collector_change")
+		require.Contains(t, tables, "kasbon")
+		require.Contains(t, tables, "kasbon_repayment")
+		require.Contains(t, tables, "payroll_adjustment")
+		require.Contains(t, tables, "payroll_adjustment_void")
 
 		for _, table := range tables {
 			err := env.Store.WithOrgTx(ctx, a.ID, func(tx pgx.Tx) error {
