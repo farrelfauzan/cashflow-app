@@ -33,7 +33,8 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var invoicedPrice *property.InvoicedPriceError
 	var billingInput *billing.InputError
 	var billingMissing *billing.NotFoundError
-	if s.failPromise(w, err) || s.failUpload(w, err) || s.failDeposit(w, err) || s.failVisit(w, err) || s.failPayroll(w, err) {
+	if s.failPromise(w, err) || s.failUpload(w, err) || s.failDeposit(w, err) || s.failVisit(w, err) || s.failPayroll(w, err) ||
+		s.failKasbon(w, err) {
 		return
 	}
 	switch {

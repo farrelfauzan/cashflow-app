@@ -25,6 +25,8 @@ export interface Employee {
   status: EmployeeStatus;
   /** The monthly base pay in force today (Asia/Jakarta), in rupiah. Absent before the first one applies. */
   currentBasePay?: number;
+  /** What is left to repay of every kasbon ("Sisa kasbon"), in rupiah; 0 when none. */
+  outstandingKasbon: number;
   createdAt: string;
   updatedAt: string;
 }
