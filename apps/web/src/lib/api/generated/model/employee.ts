@@ -25,6 +25,10 @@ export interface Employee {
   status: EmployeeStatus;
   /** The monthly base pay in force today (Asia/Jakarta), in rupiah. Absent before the first one applies. */
   currentBasePay?: number;
+  /** What is left to repay of every kasbon ("Sisa kasbon"), in rupiah; 0 when none. */
+  outstandingKasbon: number;
+  /** What the next payslip deducts for kasbon ("dipotong ... tiap gajian"): the sum over open kasbon of the installment, or what is left when less. The payslip may deduct less, so take-home pay never goes below zero. 0 when no kasbon is open. */
+  nextKasbonDeduction: number;
   createdAt: string;
   updatedAt: string;
 }

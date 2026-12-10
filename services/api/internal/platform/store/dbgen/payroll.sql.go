@@ -146,6 +146,100 @@ func (q *Queries) GetEmployee(ctx context.Context, arg GetEmployeeParams) (GetEm
 	return i, err
 }
 
+const getEmployeeAdjustment = `-- name: GetEmployeeAdjustment :one
+SELECT a.id, a.month, a.kind, a.amount, a.note, a.created_at, cu.name AS created_by_name,
+       v.reason AS void_reason, v.created_at AS voided_at, vu.name AS voided_by_name
+FROM payroll_adjustment a
+LEFT JOIN staff_user cu ON cu.id = a.created_by_staff_user_id
+LEFT JOIN payroll_adjustment_void v ON v.organization_id = a.organization_id AND v.adjustment_id = a.id
+LEFT JOIN staff_user vu ON vu.id = v.voided_by_staff_user_id
+WHERE a.organization_id = $1 AND a.employee_id = $2 AND a.id = $3
+`
+
+type GetEmployeeAdjustmentParams struct {
+	OrganizationID uuid.UUID
+	EmployeeID     uuid.UUID
+	ID             uuid.UUID
+}
+
+type GetEmployeeAdjustmentRow struct {
+	ID            uuid.UUID
+	Month         time.Time
+	Kind          string
+	Amount        int64
+	Note          string
+	CreatedAt     time.Time
+	CreatedByName *string
+	VoidReason    *string
+	VoidedAt      *time.Time
+	VoidedByName  *string
+}
+
+// One adjustment of the employee (ListEmployeeAdjustments' columns); no row when it is another's.
+func (q *Queries) GetEmployeeAdjustment(ctx context.Context, arg GetEmployeeAdjustmentParams) (GetEmployeeAdjustmentRow, error) {
+	row := q.db.QueryRow(ctx, getEmployeeAdjustment, arg.OrganizationID, arg.EmployeeID, arg.ID)
+	var i GetEmployeeAdjustmentRow
+	err := row.Scan(
+		&i.ID,
+		&i.Month,
+		&i.Kind,
+		&i.Amount,
+		&i.Note,
+		&i.CreatedAt,
+		&i.CreatedByName,
+		&i.VoidReason,
+		&i.VoidedAt,
+		&i.VoidedByName,
+	)
+	return i, err
+}
+
+const getEmployeeKasbon = `-- name: GetEmployeeKasbon :one
+SELECT k.id, k.amount, k.installment, k.given_on, k.method, k.note, k.created_at,
+       su.name AS recorded_by_name,
+       coalesce((SELECT sum(r.amount) FROM kasbon_repayment r
+                 WHERE r.organization_id = k.organization_id AND r.kasbon_id = k.id), 0)::bigint AS repaid
+FROM kasbon k
+LEFT JOIN staff_user su ON su.id = k.recorded_by_staff_user_id
+WHERE k.organization_id = $1 AND k.employee_id = $2 AND k.id = $3
+`
+
+type GetEmployeeKasbonParams struct {
+	OrganizationID uuid.UUID
+	EmployeeID     uuid.UUID
+	ID             uuid.UUID
+}
+
+type GetEmployeeKasbonRow struct {
+	ID             uuid.UUID
+	Amount         int64
+	Installment    int64
+	GivenOn        time.Time
+	Method         string
+	Note           *string
+	CreatedAt      time.Time
+	RecordedByName *string
+	Repaid         int64
+}
+
+// One kasbon of the employee (ListEmployeeKasbon's columns); no row when it is another's.
+func (q *Queries) GetEmployeeKasbon(ctx context.Context, arg GetEmployeeKasbonParams) (GetEmployeeKasbonRow, error) {
+	row := q.db.QueryRow(ctx, getEmployeeKasbon, arg.OrganizationID, arg.EmployeeID, arg.ID)
+	var i GetEmployeeKasbonRow
+	err := row.Scan(
+		&i.ID,
+		&i.Amount,
+		&i.Installment,
+		&i.GivenOn,
+		&i.Method,
+		&i.Note,
+		&i.CreatedAt,
+		&i.RecordedByName,
+		&i.Repaid,
+	)
+	return i, err
+}
+
 const getEmployeePayInForce = `-- name: GetEmployeePayInForce :one
 SELECT base_pay FROM employee_pay
 WHERE organization_id = $1 AND employee_id = $2 AND effective_from <= $3::date
@@ -166,6 +260,117 @@ func (q *Queries) GetEmployeePayInForce(ctx context.Context, arg GetEmployeePayI
 	var base_pay int64
 	err := row.Scan(&base_pay)
 	return base_pay, err
+}
+
+const getKasbonByRequestID = `-- name: GetKasbonByRequestID :one
+SELECT id, employee_id, amount, installment, given_on, method, note, recorded_by_staff_user_id
+FROM kasbon
+WHERE organization_id = $1 AND request_id = $2
+`
+
+type GetKasbonByRequestIDParams struct {
+	OrganizationID uuid.UUID
+	RequestID      uuid.UUID
+}
+
+type GetKasbonByRequestIDRow struct {
+	ID                    uuid.UUID
+	EmployeeID            uuid.UUID
+	Amount                int64
+	Installment           int64
+	GivenOn               time.Time
+	Method                string
+	Note                  *string
+	RecordedByStaffUserID uuid.UUID
+}
+
+func (q *Queries) GetKasbonByRequestID(ctx context.Context, arg GetKasbonByRequestIDParams) (GetKasbonByRequestIDRow, error) {
+	row := q.db.QueryRow(ctx, getKasbonByRequestID, arg.OrganizationID, arg.RequestID)
+	var i GetKasbonByRequestIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.EmployeeID,
+		&i.Amount,
+		&i.Installment,
+		&i.GivenOn,
+		&i.Method,
+		&i.Note,
+		&i.RecordedByStaffUserID,
+	)
+	return i, err
+}
+
+const getKasbonRepaymentByRequestID = `-- name: GetKasbonRepaymentByRequestID :one
+SELECT r.id, r.kasbon_id, k.employee_id, r.amount, r.received_on, r.note, r.recorded_by_staff_user_id
+FROM kasbon_repayment r
+JOIN kasbon k ON k.organization_id = r.organization_id AND k.id = r.kasbon_id
+WHERE r.organization_id = $1 AND r.request_id = $2
+`
+
+type GetKasbonRepaymentByRequestIDParams struct {
+	OrganizationID uuid.UUID
+	RequestID      uuid.NullUUID
+}
+
+type GetKasbonRepaymentByRequestIDRow struct {
+	ID                    uuid.UUID
+	KasbonID              uuid.UUID
+	EmployeeID            uuid.UUID
+	Amount                int64
+	ReceivedOn            time.Time
+	Note                  *string
+	RecordedByStaffUserID uuid.UUID
+}
+
+func (q *Queries) GetKasbonRepaymentByRequestID(ctx context.Context, arg GetKasbonRepaymentByRequestIDParams) (GetKasbonRepaymentByRequestIDRow, error) {
+	row := q.db.QueryRow(ctx, getKasbonRepaymentByRequestID, arg.OrganizationID, arg.RequestID)
+	var i GetKasbonRepaymentByRequestIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.KasbonID,
+		&i.EmployeeID,
+		&i.Amount,
+		&i.ReceivedOn,
+		&i.Note,
+		&i.RecordedByStaffUserID,
+	)
+	return i, err
+}
+
+const getPayrollAdjustmentByRequestID = `-- name: GetPayrollAdjustmentByRequestID :one
+SELECT id, employee_id, month, kind, amount, note, created_by_staff_user_id
+FROM payroll_adjustment
+WHERE organization_id = $1 AND request_id = $2
+`
+
+type GetPayrollAdjustmentByRequestIDParams struct {
+	OrganizationID uuid.UUID
+	RequestID      uuid.UUID
+}
+
+type GetPayrollAdjustmentByRequestIDRow struct {
+	ID                   uuid.UUID
+	EmployeeID           uuid.UUID
+	Month                time.Time
+	Kind                 string
+	Amount               int64
+	Note                 string
+	CreatedByStaffUserID uuid.UUID
+}
+
+func (q *Queries) GetPayrollAdjustmentByRequestID(ctx context.Context, arg GetPayrollAdjustmentByRequestIDParams) (GetPayrollAdjustmentByRequestIDRow, error) {
+	row := q.db.QueryRow(ctx, getPayrollAdjustmentByRequestID, arg.OrganizationID, arg.RequestID)
+	var i GetPayrollAdjustmentByRequestIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.EmployeeID,
+		&i.Month,
+		&i.Kind,
+		&i.Amount,
+		&i.Note,
+		&i.CreatedByStaffUserID,
+	)
+	return i, err
 }
 
 const insertEmployee = `-- name: InsertEmployee :exec
@@ -245,6 +450,379 @@ func (q *Queries) InsertEmployeePay(ctx context.Context, arg InsertEmployeePayPa
 	return i, err
 }
 
+const insertKasbon = `-- name: InsertKasbon :one
+INSERT INTO kasbon (id, organization_id, employee_id, amount, installment, given_on, method, note,
+                    request_id, recorded_by_staff_user_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+        $9, $10)
+ON CONFLICT (organization_id, request_id) DO NOTHING
+RETURNING id
+`
+
+type InsertKasbonParams struct {
+	ID                    uuid.UUID
+	OrganizationID        uuid.UUID
+	EmployeeID            uuid.UUID
+	Amount                int64
+	Installment           int64
+	GivenOn               time.Time
+	Method                string
+	Note                  *string
+	RequestID             uuid.UUID
+	RecordedByStaffUserID uuid.UUID
+}
+
+// Records nothing when the request id was used already (the caller then looks it up).
+func (q *Queries) InsertKasbon(ctx context.Context, arg InsertKasbonParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, insertKasbon,
+		arg.ID,
+		arg.OrganizationID,
+		arg.EmployeeID,
+		arg.Amount,
+		arg.Installment,
+		arg.GivenOn,
+		arg.Method,
+		arg.Note,
+		arg.RequestID,
+		arg.RecordedByStaffUserID,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertKasbonCashRepayment = `-- name: InsertKasbonCashRepayment :one
+INSERT INTO kasbon_repayment (id, organization_id, kasbon_id, amount, kind, received_on, note,
+                              request_id, recorded_by_staff_user_id)
+VALUES ($1, $2, $3, $4, 'cash', $5, $6,
+        $7, $8)
+ON CONFLICT (organization_id, request_id) DO NOTHING
+RETURNING id
+`
+
+type InsertKasbonCashRepaymentParams struct {
+	ID                    uuid.UUID
+	OrganizationID        uuid.UUID
+	KasbonID              uuid.UUID
+	Amount                int64
+	ReceivedOn            time.Time
+	Note                  *string
+	RequestID             uuid.NullUUID
+	RecordedByStaffUserID uuid.UUID
+}
+
+// A cash repayment. Records nothing when the request id was used already. The
+// kasbon_repayment_within_amount trigger refuses one above what is left.
+func (q *Queries) InsertKasbonCashRepayment(ctx context.Context, arg InsertKasbonCashRepaymentParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, insertKasbonCashRepayment,
+		arg.ID,
+		arg.OrganizationID,
+		arg.KasbonID,
+		arg.Amount,
+		arg.ReceivedOn,
+		arg.Note,
+		arg.RequestID,
+		arg.RecordedByStaffUserID,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertPayrollAdjustment = `-- name: InsertPayrollAdjustment :one
+INSERT INTO payroll_adjustment (id, organization_id, employee_id, month, kind, amount, note,
+                                request_id, created_by_staff_user_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+        $8, $9)
+ON CONFLICT (organization_id, request_id) DO NOTHING
+RETURNING id
+`
+
+type InsertPayrollAdjustmentParams struct {
+	ID                   uuid.UUID
+	OrganizationID       uuid.UUID
+	EmployeeID           uuid.UUID
+	Month                time.Time
+	Kind                 string
+	Amount               int64
+	Note                 string
+	RequestID            uuid.UUID
+	CreatedByStaffUserID uuid.UUID
+}
+
+// Records nothing when the request id was used already (the caller then looks it up).
+func (q *Queries) InsertPayrollAdjustment(ctx context.Context, arg InsertPayrollAdjustmentParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, insertPayrollAdjustment,
+		arg.ID,
+		arg.OrganizationID,
+		arg.EmployeeID,
+		arg.Month,
+		arg.Kind,
+		arg.Amount,
+		arg.Note,
+		arg.RequestID,
+		arg.CreatedByStaffUserID,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertPayrollAdjustmentVoid = `-- name: InsertPayrollAdjustmentVoid :execrows
+INSERT INTO payroll_adjustment_void (adjustment_id, organization_id, reason, voided_by_staff_user_id)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (adjustment_id) DO NOTHING
+`
+
+type InsertPayrollAdjustmentVoidParams struct {
+	AdjustmentID        uuid.UUID
+	OrganizationID      uuid.UUID
+	Reason              string
+	VoidedByStaffUserID uuid.UUID
+}
+
+// Voids an adjustment once; 0 rows when it was voided already.
+func (q *Queries) InsertPayrollAdjustmentVoid(ctx context.Context, arg InsertPayrollAdjustmentVoidParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertPayrollAdjustmentVoid,
+		arg.AdjustmentID,
+		arg.OrganizationID,
+		arg.Reason,
+		arg.VoidedByStaffUserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const listEmployeeAdjustments = `-- name: ListEmployeeAdjustments :many
+SELECT a.id, a.month, a.kind, a.amount, a.note, a.created_at, cu.name AS created_by_name,
+       v.reason AS void_reason, v.created_at AS voided_at, vu.name AS voided_by_name
+FROM payroll_adjustment a
+LEFT JOIN staff_user cu ON cu.id = a.created_by_staff_user_id
+LEFT JOIN payroll_adjustment_void v ON v.organization_id = a.organization_id AND v.adjustment_id = a.id
+LEFT JOIN staff_user vu ON vu.id = v.voided_by_staff_user_id
+WHERE a.organization_id = $1 AND a.employee_id = $2 AND a.month = $3
+ORDER BY a.seq
+`
+
+type ListEmployeeAdjustmentsParams struct {
+	OrganizationID uuid.UUID
+	EmployeeID     uuid.UUID
+	Month          time.Time
+}
+
+type ListEmployeeAdjustmentsRow struct {
+	ID            uuid.UUID
+	Month         time.Time
+	Kind          string
+	Amount        int64
+	Note          string
+	CreatedAt     time.Time
+	CreatedByName *string
+	VoidReason    *string
+	VoidedAt      *time.Time
+	VoidedByName  *string
+}
+
+// An employee's adjustments for a month, the earliest recorded first, each with its void when
+// there is one and the members' names.
+func (q *Queries) ListEmployeeAdjustments(ctx context.Context, arg ListEmployeeAdjustmentsParams) ([]ListEmployeeAdjustmentsRow, error) {
+	rows, err := q.db.Query(ctx, listEmployeeAdjustments, arg.OrganizationID, arg.EmployeeID, arg.Month)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEmployeeAdjustmentsRow
+	for rows.Next() {
+		var i ListEmployeeAdjustmentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Month,
+			&i.Kind,
+			&i.Amount,
+			&i.Note,
+			&i.CreatedAt,
+			&i.CreatedByName,
+			&i.VoidReason,
+			&i.VoidedAt,
+			&i.VoidedByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEmployeeKasbon = `-- name: ListEmployeeKasbon :many
+SELECT k.id, k.amount, k.installment, k.given_on, k.method, k.note, k.created_at,
+       su.name AS recorded_by_name,
+       coalesce((SELECT sum(r.amount) FROM kasbon_repayment r
+                 WHERE r.organization_id = k.organization_id AND r.kasbon_id = k.id), 0)::bigint AS repaid
+FROM kasbon k
+LEFT JOIN staff_user su ON su.id = k.recorded_by_staff_user_id
+WHERE k.organization_id = $1 AND k.employee_id = $2
+ORDER BY k.given_on DESC, k.seq DESC
+`
+
+type ListEmployeeKasbonParams struct {
+	OrganizationID uuid.UUID
+	EmployeeID     uuid.UUID
+}
+
+type ListEmployeeKasbonRow struct {
+	ID             uuid.UUID
+	Amount         int64
+	Installment    int64
+	GivenOn        time.Time
+	Method         string
+	Note           *string
+	CreatedAt      time.Time
+	RecordedByName *string
+	Repaid         int64
+}
+
+// An employee's kasbon, the latest given first, each with what was repaid and the name of the
+// member who recorded it.
+func (q *Queries) ListEmployeeKasbon(ctx context.Context, arg ListEmployeeKasbonParams) ([]ListEmployeeKasbonRow, error) {
+	rows, err := q.db.Query(ctx, listEmployeeKasbon, arg.OrganizationID, arg.EmployeeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEmployeeKasbonRow
+	for rows.Next() {
+		var i ListEmployeeKasbonRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Amount,
+			&i.Installment,
+			&i.GivenOn,
+			&i.Method,
+			&i.Note,
+			&i.CreatedAt,
+			&i.RecordedByName,
+			&i.Repaid,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEmployeeKasbonRepayments = `-- name: ListEmployeeKasbonRepayments :many
+SELECT r.id, r.kasbon_id, r.amount, r.kind, r.payslip_id, r.received_on, r.note, r.created_at,
+       su.name AS recorded_by_name
+FROM kasbon_repayment r
+JOIN kasbon k ON k.organization_id = r.organization_id AND k.id = r.kasbon_id
+LEFT JOIN staff_user su ON su.id = r.recorded_by_staff_user_id
+WHERE r.organization_id = $1 AND k.employee_id = $2
+ORDER BY r.received_on, r.seq
+`
+
+type ListEmployeeKasbonRepaymentsParams struct {
+	OrganizationID uuid.UUID
+	EmployeeID     uuid.UUID
+}
+
+type ListEmployeeKasbonRepaymentsRow struct {
+	ID             uuid.UUID
+	KasbonID       uuid.UUID
+	Amount         int64
+	Kind           string
+	PayslipID      uuid.NullUUID
+	ReceivedOn     time.Time
+	Note           *string
+	CreatedAt      time.Time
+	RecordedByName *string
+}
+
+// Every repayment of an employee's kasbon, the earliest first, with the recorder's name.
+func (q *Queries) ListEmployeeKasbonRepayments(ctx context.Context, arg ListEmployeeKasbonRepaymentsParams) ([]ListEmployeeKasbonRepaymentsRow, error) {
+	rows, err := q.db.Query(ctx, listEmployeeKasbonRepayments, arg.OrganizationID, arg.EmployeeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEmployeeKasbonRepaymentsRow
+	for rows.Next() {
+		var i ListEmployeeKasbonRepaymentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.KasbonID,
+			&i.Amount,
+			&i.Kind,
+			&i.PayslipID,
+			&i.ReceivedOn,
+			&i.Note,
+			&i.CreatedAt,
+			&i.RecordedByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEmployeeOutstandingKasbon = `-- name: ListEmployeeOutstandingKasbon :many
+SELECT k.employee_id,
+       sum(k.amount - coalesce(r.repaid, 0))::bigint AS outstanding,
+       sum(least(k.installment, k.amount - coalesce(r.repaid, 0)))::bigint AS next_deduction
+FROM kasbon k
+LEFT JOIN (
+    SELECT kr.kasbon_id, sum(kr.amount) AS repaid FROM kasbon_repayment kr
+    WHERE kr.organization_id = $1 GROUP BY kr.kasbon_id
+) r ON r.kasbon_id = k.id
+WHERE k.organization_id = $1 AND k.employee_id = ANY($2::uuid[])
+GROUP BY k.employee_id
+`
+
+type ListEmployeeOutstandingKasbonParams struct {
+	OrganizationID uuid.UUID
+	EmployeeIds    []uuid.UUID
+}
+
+type ListEmployeeOutstandingKasbonRow struct {
+	EmployeeID    uuid.UUID
+	Outstanding   int64
+	NextDeduction int64
+}
+
+// For each of the employees with kasbon, what is left to repay (every kasbon's amount minus its
+// repayments) and what the next payslip deducts before the take-home floor (each open kasbon's
+// instalment, or what is left of it when that is less). An employee without kasbon has no row.
+func (q *Queries) ListEmployeeOutstandingKasbon(ctx context.Context, arg ListEmployeeOutstandingKasbonParams) ([]ListEmployeeOutstandingKasbonRow, error) {
+	rows, err := q.db.Query(ctx, listEmployeeOutstandingKasbon, arg.OrganizationID, arg.EmployeeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEmployeeOutstandingKasbonRow
+	for rows.Next() {
+		var i ListEmployeeOutstandingKasbonRow
+		if err := rows.Scan(&i.EmployeeID, &i.Outstanding, &i.NextDeduction); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEmployeePage = `-- name: ListEmployeePage :many
 
 WITH ee AS (
@@ -308,9 +886,10 @@ type ListEmployeePageRow struct {
 	UpdatedAt          time.Time
 }
 
-// Runs in an organization scope (store.WithOrgTx). employee_pay and lease_collector_change are
-// append-only: there is no UPDATE or DELETE on them here, and a trigger rejects them. employee
-// rows are updated (master data) but never deleted.
+// Runs in an organization scope (store.WithOrgTx). employee_pay, lease_collector_change, kasbon,
+// kasbon_repayment, payroll_adjustment and payroll_adjustment_void are append-only: there is no
+// UPDATE or DELETE on them here, and a trigger rejects them. employee rows are updated (master
+// data) but never deleted.
 // One page of the organization's employees matching the filters. An employee has ended when
 // ended_on is before today (Asia/Jakarta). CountEmployeePage has the same WHERE: change both
 // together.

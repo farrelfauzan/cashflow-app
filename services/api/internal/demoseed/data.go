@@ -6,6 +6,7 @@ import (
 
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/authz"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/paylink"
+	"github.com/farrelfauzan/cashflow-app/services/api/internal/payroll"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/platform/clock"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/property"
 )
@@ -147,6 +148,8 @@ type orgSpec struct {
 	// Cases marks the case organization (OrgKasus): GenerateInvoices leaves it to SeedCases, which
 	// bills it on its own schedule.
 	Cases bool
+	// Employees are the people the organization pays (slice 7), created after its members.
+	Employees []employeeSpec
 }
 
 // DemoAutoGoPayKey is the made-up AutoGoPay key the demo seed stores for organizations with QRIS.
@@ -261,6 +264,22 @@ func demoOrgs(c clock.Clock) []orgSpec {
 				{Name: chargeWiFi}, {Name: chargeParkir}, {Name: chargeKebersihan},
 			},
 			Payers: payerSpec{Full: "Budi Santoso", Partial: "Citra Lestari", Overdue: "Eko Prasetyo"},
+			Employees: []employeeSpec{
+				{
+					Name: "Mas Dimas Saputra", JobTitle: "Penagih", Property: propKosMelati, Member: dimas,
+					Commission: true, Started: day(2026, 1, 5), BasePay: 2_500_000,
+					Kasbon: []kasbonSpec{{
+						Amount: 600_000, Installment: 200_000, Repaid: 200_000, DaysAgo: 20, Method: payroll.MethodCash,
+						Note: "Biaya sekolah anak",
+					}},
+					Adjustments: []adjustmentSpec{{Kind: payroll.AdjustmentOvertime, Amount: 150_000, Note: "Lembur 3 malam jaga"}},
+				},
+				{
+					Name: "Pak Udin Sumarno", JobTitle: "Perawatan", Phone: "0812-0001-0101",
+					Started: day(2026, 2, 1), BasePay: 2_100_000,
+					Adjustments: []adjustmentSpec{{Kind: payroll.AdjustmentDeduction, Amount: 70_000, Note: "Tidak masuk 1 hari"}},
+				},
+			},
 			Tenants: []tenantSpec{
 				{Name: "Rina Wulandari", Phone: phoneRina, Leases: []leaseSpec{
 					{
@@ -319,6 +338,21 @@ func demoOrgs(c clock.Clock) []orgSpec {
 				},
 			},
 			Payers: payerSpec{Full: "Nadia Putri", Partial: "Ayu Lestari", Overdue: "Rina Wulandari"},
+			Employees: []employeeSpec{
+				{
+					Name: "Mas Rudi Hartanto", JobTitle: "Penagih", Property: propAnggrek, Member: rudi,
+					Commission: true, Started: day(2026, 3, 1), BasePay: 2_000_000,
+					Raises: []raiseSpec{{From: day(2026, 9, 1), Amount: 2_250_000}},
+					Kasbon: []kasbonSpec{{
+						Amount: 300_000, Installment: 100_000, DaysAgo: 10, Method: payroll.MethodTransfer,
+						Note: "Servis motor",
+					}},
+				},
+				{
+					Name: "Pak Slamet Riyadi", JobTitle: "Penjaga", Property: propAnggrek,
+					Started: day(2026, 3, 1), BasePay: 1_800_000,
+				},
+			},
 			Tenants: []tenantSpec{
 				{Name: "Ayu Lestari", Phone: "0813-0002-0001", Leases: []leaseSpec{
 					{Property: propAnggrek, Unit: "Kamar 1", Start: day(2026, 8, 1), Collector: rudi},

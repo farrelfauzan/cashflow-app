@@ -309,6 +309,78 @@ func (e InvoiceStatus) Valid() bool {
 	}
 }
 
+// Defines values for KasbonMethod.
+const (
+	KasbonMethodCash     KasbonMethod = "cash"
+	KasbonMethodTransfer KasbonMethod = "transfer"
+)
+
+// Valid indicates whether the value is a known member of the KasbonMethod enum.
+func (e KasbonMethod) Valid() bool {
+	switch e {
+	case KasbonMethodCash:
+		return true
+	case KasbonMethodTransfer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for KasbonStatus.
+const (
+	KasbonStatusOpen KasbonStatus = "open"
+	KasbonStatusPaid KasbonStatus = "paid"
+)
+
+// Valid indicates whether the value is a known member of the KasbonStatus enum.
+func (e KasbonStatus) Valid() bool {
+	switch e {
+	case KasbonStatusOpen:
+		return true
+	case KasbonStatusPaid:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for KasbonInputMethod.
+const (
+	KasbonInputMethodCash     KasbonInputMethod = "cash"
+	KasbonInputMethodTransfer KasbonInputMethod = "transfer"
+)
+
+// Valid indicates whether the value is a known member of the KasbonInputMethod enum.
+func (e KasbonInputMethod) Valid() bool {
+	switch e {
+	case KasbonInputMethodCash:
+		return true
+	case KasbonInputMethodTransfer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for KasbonRepaymentKind.
+const (
+	KasbonRepaymentKindCash    KasbonRepaymentKind = "cash"
+	KasbonRepaymentKindPayslip KasbonRepaymentKind = "payslip"
+)
+
+// Valid indicates whether the value is a known member of the KasbonRepaymentKind enum.
+func (e KasbonRepaymentKind) Valid() bool {
+	switch e {
+	case KasbonRepaymentKindCash:
+		return true
+	case KasbonRepaymentKindPayslip:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LeaseStatus.
 const (
 	LeaseStatusActive LeaseStatus = "active"
@@ -402,6 +474,42 @@ func (e PaymentReceiptStatus) Valid() bool {
 	case ReceiptSent:
 		return true
 	case ReceiptSkipped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PayrollAdjustmentAllowedActions.
+const (
+	AdjustmentActionVoid PayrollAdjustmentAllowedActions = "void"
+)
+
+// Valid indicates whether the value is a known member of the PayrollAdjustmentAllowedActions enum.
+func (e PayrollAdjustmentAllowedActions) Valid() bool {
+	switch e {
+	case AdjustmentActionVoid:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PayrollAdjustmentKind.
+const (
+	AdjustmentBonus     PayrollAdjustmentKind = "bonus"
+	AdjustmentDeduction PayrollAdjustmentKind = "deduction"
+	AdjustmentOvertime  PayrollAdjustmentKind = "overtime"
+)
+
+// Valid indicates whether the value is a known member of the PayrollAdjustmentKind enum.
+func (e PayrollAdjustmentKind) Valid() bool {
+	switch e {
+	case AdjustmentBonus:
+		return true
+	case AdjustmentDeduction:
+		return true
+	case AdjustmentOvertime:
 		return true
 	default:
 		return false
@@ -1577,6 +1685,12 @@ type Employee struct {
 	MembershipId *openapi_types.UUID `json:"membershipId,omitempty"`
 	Name         string              `json:"name"`
 
+	// NextKasbonDeduction What the next payslip deducts for kasbon ("dipotong ... tiap gajian"): the sum over open kasbon of the installment, or what is left when less. The payslip may deduct less, so take-home pay never goes below zero. 0 when no kasbon is open.
+	NextKasbonDeduction int64 `json:"nextKasbonDeduction"`
+
+	// OutstandingKasbon What is left to repay of every kasbon ("Sisa kasbon"), in rupiah; 0 when none.
+	OutstandingKasbon int64 `json:"outstandingKasbon"`
+
 	// Phone E.164. Absent when unknown.
 	Phone *string `json:"phone,omitempty"`
 
@@ -2151,6 +2265,105 @@ type InvoiceListSummary struct {
 
 // InvoiceStatus open: nothing paid; partial: some paid; paid: fully paid; cancelled: corrected to zero. Whether an open or partial invoice is overdue follows from its dueDate (debt from the day after it, Asia/Jakarta).
 type InvoiceStatus string
+
+// Kasbon defines model for Kasbon.
+type Kasbon struct {
+	// Amount Example: 600000
+	Amount  int64              `json:"amount"`
+	GivenOn openapi_types.Date `json:"givenOn"`
+	Id      openapi_types.UUID `json:"id"`
+
+	// Installment Example: 200000
+	Installment int64        `json:"installment"`
+	Method      KasbonMethod `json:"method"`
+
+	// NextDeduction What the next payslip deducts for this kasbon: installment, or outstanding when less; 0 once paid. An estimate: the payslip may deduct less to keep take-home pay above zero.
+	NextDeduction int64   `json:"nextDeduction"`
+	Note          *string `json:"note,omitempty"`
+
+	// Outstanding amount − repaid: what is left to repay.
+	Outstanding int64     `json:"outstanding"`
+	RecordedAt  time.Time `json:"recordedAt"`
+
+	// RecordedByName The member who recorded it.
+	RecordedByName *string `json:"recordedByName,omitempty"`
+
+	// Repaid The sum of the repayments.
+	Repaid int64 `json:"repaid"`
+
+	// Repayments The earliest first.
+	Repayments []KasbonRepayment `json:"repayments"`
+
+	// Status open while outstanding is above 0.
+	Status KasbonStatus `json:"status"`
+}
+
+// KasbonMethod defines model for Kasbon.Method.
+type KasbonMethod string
+
+// KasbonStatus open while outstanding is above 0.
+type KasbonStatus string
+
+// KasbonInput defines model for KasbonInput.
+type KasbonInput struct {
+	// Amount Example: 600000
+	Amount int64 `json:"amount"`
+
+	// GivenOn Today or earlier (Asia/Jakarta), from the employee's startedOn to their endedOn.
+	GivenOn openapi_types.Date `json:"givenOn"`
+
+	// Installment Rupiah deducted on each payday, at most amount; the last deduction takes what is left.
+	//
+	// Example: 200000
+	Installment int64 `json:"installment"`
+
+	// Method How the money was handed over.
+	Method KasbonInputMethod `json:"method"`
+	Note   *string           `json:"note,omitempty"`
+
+	// RequestId Made by the client once per form it opens, and sent again unchanged on a retry. Errors use field requestId.
+	RequestId openapi_types.UUID `json:"requestId"`
+}
+
+// KasbonInputMethod How the money was handed over.
+type KasbonInputMethod string
+
+// KasbonList An employee's kasbon, the latest givenOn first. A plain array: an employee gathers a few a year.
+type KasbonList = []Kasbon
+
+// KasbonRepayment defines model for KasbonRepayment.
+type KasbonRepayment struct {
+	Amount int64              `json:"amount"`
+	Id     openapi_types.UUID `json:"id"`
+
+	// Kind cash is an early payoff; payslip a deduction on a paid payslip.
+	Kind KasbonRepaymentKind `json:"kind"`
+	Note *string             `json:"note,omitempty"`
+
+	// PayslipId The payslip that deducted it, for kind payslip.
+	PayslipId      *openapi_types.UUID `json:"payslipId,omitempty"`
+	ReceivedOn     openapi_types.Date  `json:"receivedOn"`
+	RecordedAt     time.Time           `json:"recordedAt"`
+	RecordedByName *string             `json:"recordedByName,omitempty"`
+}
+
+// KasbonRepaymentKind cash is an early payoff; payslip a deduction on a paid payslip.
+type KasbonRepaymentKind string
+
+// KasbonRepaymentInput defines model for KasbonRepaymentInput.
+type KasbonRepaymentInput struct {
+	// Amount At most what is left of the kasbon.
+	//
+	// Example: 400000
+	Amount int64   `json:"amount"`
+	Note   *string `json:"note,omitempty"`
+
+	// ReceivedOn Today or earlier (Asia/Jakarta), on or after the kasbon's givenOn.
+	ReceivedOn openapi_types.Date `json:"receivedOn"`
+
+	// RequestId As in KasbonInput.
+	RequestId openapi_types.UUID `json:"requestId"`
+}
 
 // Lease defines model for Lease.
 type Lease struct {
@@ -2829,6 +3042,72 @@ type PaymentResult struct {
 	// Paid The invoices the payment paid, oldest period first. Empty when it all went to credit.
 	Paid    []PaidInvoice  `json:"paid"`
 	Payment AccountPayment `json:"payment"`
+}
+
+// PayrollAdjustment defines model for PayrollAdjustment.
+type PayrollAdjustment struct {
+	// AllowedActions What the caller may do with it now: void while it is not voided and the caller may manage the employee; from P7-4, not once its month's payroll run is approved. Visibility only: the API still checks.
+	AllowedActions []PayrollAdjustmentAllowedActions `json:"allowedActions"`
+	Amount         int64                             `json:"amount"`
+	Id             openapi_types.UUID                `json:"id"`
+
+	// Kind overtime (lembur) and bonus add to the payslip; deduction (potongan lain) takes off.
+	Kind PayrollAdjustmentKind `json:"kind"`
+
+	// Month YYYY-MM
+	//
+	// Example: 2026-12
+	Month          string    `json:"month"`
+	Note           string    `json:"note"`
+	RecordedAt     time.Time `json:"recordedAt"`
+	RecordedByName *string   `json:"recordedByName,omitempty"`
+
+	// Void Present once voided; a voided adjustment no longer counts.
+	Void *PayrollAdjustmentVoid `json:"void,omitempty"`
+}
+
+// PayrollAdjustmentAllowedActions defines model for PayrollAdjustment.AllowedActions.
+type PayrollAdjustmentAllowedActions string
+
+// PayrollAdjustmentInput defines model for PayrollAdjustmentInput.
+type PayrollAdjustmentInput struct {
+	// Amount Always positive; kind says which way it goes.
+	//
+	// Example: 150000
+	Amount int64 `json:"amount"`
+
+	// Kind overtime (lembur) and bonus add to the payslip; deduction (potongan lain) takes off.
+	Kind PayrollAdjustmentKind `json:"kind"`
+
+	// Month YYYY-MM: from the month the employee started to the month of their endedOn, at the latest next month (Asia/Jakarta).
+	//
+	//
+	// Example: 2026-12
+	Month string `json:"month"`
+
+	// Note Why: required.
+	Note string `json:"note"`
+
+	// RequestId As in KasbonInput.
+	RequestId openapi_types.UUID `json:"requestId"`
+}
+
+// PayrollAdjustmentKind overtime (lembur) and bonus add to the payslip; deduction (potongan lain) takes off.
+type PayrollAdjustmentKind string
+
+// PayrollAdjustmentList An employee's adjustments for one month, voided ones included, the earliest recorded first.
+type PayrollAdjustmentList = []PayrollAdjustment
+
+// PayrollAdjustmentVoid Present once voided; a voided adjustment no longer counts.
+type PayrollAdjustmentVoid struct {
+	Reason       string    `json:"reason"`
+	VoidedAt     time.Time `json:"voidedAt"`
+	VoidedByName *string   `json:"voidedByName,omitempty"`
+}
+
+// PayrollAdjustmentVoidInput defines model for PayrollAdjustmentVoidInput.
+type PayrollAdjustmentVoidInput struct {
+	Reason string `json:"reason"`
 }
 
 // PromiseDates The days a promise made today may name, both included (Asia/Jakarta).
@@ -3561,6 +3840,12 @@ type ListEmployeesParams struct {
 // ListEmployeesParamsSort defines parameters for ListEmployees.
 type ListEmployeesParamsSort string
 
+// ListPayrollAdjustmentsParams defines parameters for ListPayrollAdjustments.
+type ListPayrollAdjustmentsParams struct {
+	// Month The month, YYYY-MM. A missing or bad value is a 400 with field month.
+	Month string `form:"month" json:"month"`
+}
+
 // ListMyCashDepositsParams defines parameters for ListMyCashDeposits.
 type ListMyCashDepositsParams struct {
 	// Page The page to return, from 1. A page past the last has no items.
@@ -3783,6 +4068,18 @@ type CreateEmployeeJSONRequestBody = EmployeeCreate
 
 // UpdateEmployeeJSONRequestBody defines body for UpdateEmployee for application/json ContentType.
 type UpdateEmployeeJSONRequestBody = EmployeeUpdate
+
+// CreatePayrollAdjustmentJSONRequestBody defines body for CreatePayrollAdjustment for application/json ContentType.
+type CreatePayrollAdjustmentJSONRequestBody = PayrollAdjustmentInput
+
+// VoidPayrollAdjustmentJSONRequestBody defines body for VoidPayrollAdjustment for application/json ContentType.
+type VoidPayrollAdjustmentJSONRequestBody = PayrollAdjustmentVoidInput
+
+// CreateKasbonJSONRequestBody defines body for CreateKasbon for application/json ContentType.
+type CreateKasbonJSONRequestBody = KasbonInput
+
+// RecordKasbonRepaymentJSONRequestBody defines body for RecordKasbonRepayment for application/json ContentType.
+type RecordKasbonRepaymentJSONRequestBody = KasbonRepaymentInput
 
 // SetEmployeePayJSONRequestBody defines body for SetEmployeePay for application/json ContentType.
 type SetEmployeePayJSONRequestBody = EmployeePayInput

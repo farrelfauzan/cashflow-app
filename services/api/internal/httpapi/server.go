@@ -78,7 +78,8 @@ type Deps struct {
 	Visits *visit.Service
 	// CheckQueue reads and answers Antrean cek (S6-6).
 	CheckQueue *checkqueue.Service
-	// Payroll keeps the organization's employees and their base pay history (P7-1).
+	// Payroll keeps the organization's employees, their base pay history (P7-1), their kasbon and
+	// their overtime, bonus and deductions (P7-2).
 	Payroll *payroll.Service
 	// Webhooks handles AutoGoPay's callbacks.
 	Webhooks *qris.Webhook
@@ -242,6 +243,12 @@ func New(d Deps) *Server {
 				r.Put("/employees/{employeeID}", s.updateEmployee)
 				r.Get("/employees/{employeeID}/pay", s.listEmployeePay)
 				r.Post("/employees/{employeeID}/pay", s.setEmployeePay)
+				r.Get("/employees/{employeeID}/kasbon", s.listKasbon)
+				r.Post("/employees/{employeeID}/kasbon", s.createKasbon)
+				r.Post("/employees/{employeeID}/kasbon/{kasbonID}/repayments", s.recordKasbonRepayment)
+				r.Get("/employees/{employeeID}/adjustments", s.listPayrollAdjustments)
+				r.Post("/employees/{employeeID}/adjustments", s.createPayrollAdjustment)
+				r.Post("/employees/{employeeID}/adjustments/{adjustmentID}/void", s.voidPayrollAdjustment)
 				r.Post("/imports/tenants", s.importTenants)
 				r.Get("/imports/tenants/template", s.tenantImportTemplate)
 			})

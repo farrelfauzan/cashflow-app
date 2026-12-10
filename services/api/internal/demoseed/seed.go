@@ -1,5 +1,5 @@
-// Package demoseed fills a development database with four demo organizations: their staff,
-// properties, units, tenants and leases. cmd/admin runs it as "seed-demo", and only in
+// Package demoseed fills a development database with the demo organizations: their staff,
+// properties, units, tenants, leases and employees. cmd/admin runs it as "seed-demo", and only in
 // development.
 //
 // Every write goes through the domain services, acting as each organization's org-wide Admin
@@ -10,10 +10,11 @@
 // among its Admin's own memberships, members by phone, properties by name, units by label in
 // their property (a new unit gets its terms and today's prices), a scheduled price by a row of
 // the unit's history with the same term and amount, charge types by name ignoring case, tenants
-// by phone and leases by an active lease of that tenant on the unit. A demo organization's bank account is set only
-// when it has none. A record that already exists is left exactly as it is, even
-// when its values differ; fixed extras are set only on a lease that has none, and a member the
-// demo marks disabled is disabled only by the run that invites them.
+// by phone, leases by an active lease of that tenant on the unit, and employees by name (a new one
+// gets its pay rises, kasbon and this month's adjustments). A demo organization's bank account is
+// set only when it has none. A record that already exists is left exactly as it is, even when its
+// values differ; fixed extras are set only on a lease that has none, and a member the demo marks
+// disabled is disabled only by the run that invites them.
 //
 // A new lease is entered EntryDays before today and bills from the period that was running
 // BilledFromDays before today (see billedFrom), so GenerateInvoices gives each tenant a few
@@ -37,6 +38,7 @@ import (
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/member"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/org"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/paylink"
+	"github.com/farrelfauzan/cashflow-app/services/api/internal/payroll"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/phone"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/platform/clock"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/platform/store"
@@ -63,6 +65,8 @@ type Deps struct {
 	PayLinks *paylink.Service
 	// AutoGoPay stores DemoAutoGoPayKey for the organizations whose spec has QRIS; nil skips it.
 	AutoGoPay *autogopay.Service
+	// Payroll creates the employees, their pay, kasbon and adjustments.
+	Payroll *payroll.Service
 }
 
 // Login is one staff member who can sign in to one organization.
@@ -146,6 +150,9 @@ func (s *seeder) run(ctx context.Context) error {
 		return err
 	}
 	if err := s.ensureChargeTypes(ctx); err != nil {
+		return err
+	}
+	if err := s.ensureEmployees(ctx); err != nil {
 		return err
 	}
 	for _, t := range s.spec.Tenants {

@@ -33,7 +33,16 @@ import type {
   EmployeeUpdate,
   Error,
   ErrorResponse,
-  ListEmployeesParams
+  Kasbon,
+  KasbonInput,
+  KasbonList,
+  KasbonRepaymentInput,
+  ListEmployeesParams,
+  ListPayrollAdjustmentsParams,
+  PayrollAdjustment,
+  PayrollAdjustmentInput,
+  PayrollAdjustmentList,
+  PayrollAdjustmentVoidInput
 } from '../model';
 
 import { apiRequest } from '../../client';
@@ -558,4 +567,487 @@ export const useSetEmployeePay = <TError = ErrorType<Error | ErrorResponse>,
         TContext
       > => {
       return useMutation(getSetEmployeePayMutationOptions(options), queryClient);
+    }
+    /**
+ * @summary An employee's kasbon with their repayments (needs employee:read)
+ */
+export const listKasbon = (
+    orgId: string,
+    employeeId: string,
+ options?: SecondParameter<typeof apiRequest>,signal?: AbortSignal
+) => {
+
+
+      return apiRequest<KasbonList>(
+      {url: `/orgs/${orgId}/employees/${employeeId}/kasbon`, method: 'GET', signal
+    },
+      options);
+    }
+
+
+
+
+export const getListKasbonQueryKey = (orgId: string,
+    employeeId: string,) =>
+    apiQueryKey({ orgId,employeeId }, { url: `/orgs/${orgId}/employees/${employeeId}/kasbon` });
+
+
+export const useListKasbonQueryOptions = <TData = Awaited<ReturnType<typeof listKasbon>>, TError = ErrorType<ErrorResponse | Error>>(orgId: string,
+    employeeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKasbon>>, TError, TData>>, request?: SecondParameter<typeof apiRequest>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  apiQueryKey({ orgId,employeeId }, { url: `/orgs/${orgId}/employees/${employeeId}/kasbon`, queryOptions });
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listKasbon>>> = ({ signal }) => listKasbon(orgId,employeeId, requestOptions, signal);
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: orgId !== null && orgId !== undefined && employeeId !== null && employeeId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listKasbon>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListKasbonQueryResult = NonNullable<Awaited<ReturnType<typeof listKasbon>>>
+export type ListKasbonQueryError = ErrorType<ErrorResponse | Error>
+
+
+export function useListKasbon<TData = Awaited<ReturnType<typeof listKasbon>>, TError = ErrorType<ErrorResponse | Error>>(
+ orgId: string,
+    employeeId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKasbon>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listKasbon>>,
+          TError,
+          Awaited<ReturnType<typeof listKasbon>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiRequest>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListKasbon<TData = Awaited<ReturnType<typeof listKasbon>>, TError = ErrorType<ErrorResponse | Error>>(
+ orgId: string,
+    employeeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKasbon>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listKasbon>>,
+          TError,
+          Awaited<ReturnType<typeof listKasbon>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiRequest>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListKasbon<TData = Awaited<ReturnType<typeof listKasbon>>, TError = ErrorType<ErrorResponse | Error>>(
+ orgId: string,
+    employeeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKasbon>>, TError, TData>>, request?: SecondParameter<typeof apiRequest>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary An employee's kasbon with their repayments (needs employee:read)
+ */
+
+export function useListKasbon<TData = Awaited<ReturnType<typeof listKasbon>>, TError = ErrorType<ErrorResponse | Error>>(
+ orgId: string,
+    employeeId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listKasbon>>, TError, TData>>, request?: SecondParameter<typeof apiRequest>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = useListKasbonQueryOptions(orgId,employeeId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+/**
+ * An advance on pay, repaid by the agreed installment on each payday (deducted from the payslip, never taking take-home pay below zero; the rest carries over) or early in cash (recordKasbonRepayment). No cap. Kasbon rows are never changed or removed. Audited. requestId makes a retry harmless: the same requestId with the same body from the same member answers 200 with the kasbon it recorded; anything else under it is 409 request_id_reused.
+ * @summary Record a kasbon given to an employee (needs employee:manage)
+ */
+export const createKasbon = (
+    orgId: string,
+    employeeId: string,
+    kasbonInput: BodyType<KasbonInput>,
+ options?: SecondParameter<typeof apiRequest>,signal?: AbortSignal
+) => {
+
+
+      return apiRequest<Kasbon>(
+      {url: `/orgs/${orgId}/employees/${employeeId}/kasbon`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: kasbonInput, signal
+    },
+      options);
+    }
+
+
+
+
+export const getCreateKasbonMutationKey = () => ['createKasbon'] as const;
+
+export const getCreateKasbonMutationOptions = <TError = ErrorType<Error | ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createKasbon>>, TError,CreateKasbonMutationVariables, TContext>, request?: SecondParameter<typeof apiRequest>}
+): UseMutationOptions<Awaited<ReturnType<typeof createKasbon>>, TError,CreateKasbonMutationVariables, TContext> => {
+
+const mutationKey = getCreateKasbonMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createKasbon>>, CreateKasbonMutationVariables> = (props) => {
+          const {orgId,employeeId,data} = props ?? {};
+
+          return  createKasbon(orgId,employeeId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateKasbonMutationResult = NonNullable<Awaited<ReturnType<typeof createKasbon>>>
+    export type CreateKasbonMutationBody = BodyType<KasbonInput>
+    export type CreateKasbonMutationError = ErrorType<Error | ErrorResponse>
+    export type CreateKasbonMutationVariables = {orgId: string;employeeId: string;data: BodyType<KasbonInput>}
+
+    /**
+ * @summary Record a kasbon given to an employee (needs employee:manage)
+ */
+export const useCreateKasbon = <TError = ErrorType<Error | ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createKasbon>>, TError,CreateKasbonMutationVariables, TContext>, request?: SecondParameter<typeof apiRequest>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createKasbon>>,
+        TError,
+        CreateKasbonMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateKasbonMutationOptions(options), queryClient);
+    }
+    /**
+ * Early payoff, in full or in part, at most what is left. Payslip deductions are recorded by the payroll payment, not here. Answers the kasbon with its repayments. Audited. requestId works as in createKasbon.
+ * @summary Record a cash repayment of a kasbon before payday (needs employee:manage)
+ */
+export const recordKasbonRepayment = (
+    orgId: string,
+    employeeId: string,
+    kasbonId: string,
+    kasbonRepaymentInput: BodyType<KasbonRepaymentInput>,
+ options?: SecondParameter<typeof apiRequest>,signal?: AbortSignal
+) => {
+
+
+      return apiRequest<Kasbon>(
+      {url: `/orgs/${orgId}/employees/${employeeId}/kasbon/${kasbonId}/repayments`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: kasbonRepaymentInput, signal
+    },
+      options);
+    }
+
+
+
+
+export const getRecordKasbonRepaymentMutationKey = () => ['recordKasbonRepayment'] as const;
+
+export const getRecordKasbonRepaymentMutationOptions = <TError = ErrorType<Error | ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordKasbonRepayment>>, TError,RecordKasbonRepaymentMutationVariables, TContext>, request?: SecondParameter<typeof apiRequest>}
+): UseMutationOptions<Awaited<ReturnType<typeof recordKasbonRepayment>>, TError,RecordKasbonRepaymentMutationVariables, TContext> => {
+
+const mutationKey = getRecordKasbonRepaymentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recordKasbonRepayment>>, RecordKasbonRepaymentMutationVariables> = (props) => {
+          const {orgId,employeeId,kasbonId,data} = props ?? {};
+
+          return  recordKasbonRepayment(orgId,employeeId,kasbonId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RecordKasbonRepaymentMutationResult = NonNullable<Awaited<ReturnType<typeof recordKasbonRepayment>>>
+    export type RecordKasbonRepaymentMutationBody = BodyType<KasbonRepaymentInput>
+    export type RecordKasbonRepaymentMutationError = ErrorType<Error | ErrorResponse>
+    export type RecordKasbonRepaymentMutationVariables = {orgId: string;employeeId: string;kasbonId: string;data: BodyType<KasbonRepaymentInput>}
+
+    /**
+ * @summary Record a cash repayment of a kasbon before payday (needs employee:manage)
+ */
+export const useRecordKasbonRepayment = <TError = ErrorType<Error | ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordKasbonRepayment>>, TError,RecordKasbonRepaymentMutationVariables, TContext>, request?: SecondParameter<typeof apiRequest>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof recordKasbonRepayment>>,
+        TError,
+        RecordKasbonRepaymentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRecordKasbonRepaymentMutationOptions(options), queryClient);
+    }
+    /**
+ * Voided ones included, with their void; the earliest recorded first.
+ * @summary An employee's overtime, bonus and deductions for a month (needs employee:read)
+ */
+export const listPayrollAdjustments = (
+    orgId: string,
+    employeeId: string,
+    params: ListPayrollAdjustmentsParams,
+ options?: SecondParameter<typeof apiRequest>,signal?: AbortSignal
+) => {
+
+
+      return apiRequest<PayrollAdjustmentList>(
+      {url: `/orgs/${orgId}/employees/${employeeId}/adjustments`, method: 'GET',
+        params, signal
+    },
+      options);
+    }
+
+
+
+
+export const getListPayrollAdjustmentsQueryKey = (orgId: string,
+    employeeId: string,
+    params?: ListPayrollAdjustmentsParams,) =>
+    apiQueryKey({ orgId,employeeId,params }, { url: `/orgs/${orgId}/employees/${employeeId}/adjustments` });
+
+
+export const useListPayrollAdjustmentsQueryOptions = <TData = Awaited<ReturnType<typeof listPayrollAdjustments>>, TError = ErrorType<ErrorResponse | Error>>(orgId: string,
+    employeeId: string,
+    params: ListPayrollAdjustmentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPayrollAdjustments>>, TError, TData>>, request?: SecondParameter<typeof apiRequest>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  apiQueryKey({ orgId,employeeId,params }, { url: `/orgs/${orgId}/employees/${employeeId}/adjustments`, queryOptions });
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPayrollAdjustments>>> = ({ signal }) => listPayrollAdjustments(orgId,employeeId,params, requestOptions, signal);
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: orgId !== null && orgId !== undefined && employeeId !== null && employeeId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPayrollAdjustments>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListPayrollAdjustmentsQueryResult = NonNullable<Awaited<ReturnType<typeof listPayrollAdjustments>>>
+export type ListPayrollAdjustmentsQueryError = ErrorType<ErrorResponse | Error>
+
+
+export function useListPayrollAdjustments<TData = Awaited<ReturnType<typeof listPayrollAdjustments>>, TError = ErrorType<ErrorResponse | Error>>(
+ orgId: string,
+    employeeId: string,
+    params: ListPayrollAdjustmentsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPayrollAdjustments>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPayrollAdjustments>>,
+          TError,
+          Awaited<ReturnType<typeof listPayrollAdjustments>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiRequest>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPayrollAdjustments<TData = Awaited<ReturnType<typeof listPayrollAdjustments>>, TError = ErrorType<ErrorResponse | Error>>(
+ orgId: string,
+    employeeId: string,
+    params: ListPayrollAdjustmentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPayrollAdjustments>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listPayrollAdjustments>>,
+          TError,
+          Awaited<ReturnType<typeof listPayrollAdjustments>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiRequest>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListPayrollAdjustments<TData = Awaited<ReturnType<typeof listPayrollAdjustments>>, TError = ErrorType<ErrorResponse | Error>>(
+ orgId: string,
+    employeeId: string,
+    params: ListPayrollAdjustmentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPayrollAdjustments>>, TError, TData>>, request?: SecondParameter<typeof apiRequest>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary An employee's overtime, bonus and deductions for a month (needs employee:read)
+ */
+
+export function useListPayrollAdjustments<TData = Awaited<ReturnType<typeof listPayrollAdjustments>>, TError = ErrorType<ErrorResponse | Error>>(
+ orgId: string,
+    employeeId: string,
+    params: ListPayrollAdjustmentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listPayrollAdjustments>>, TError, TData>>, request?: SecondParameter<typeof apiRequest>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = useListPayrollAdjustmentsQueryOptions(orgId,employeeId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+/**
+ * An amount with a note, no hours or rates. It counts on the month's payslip computed after it; a payslip already computed changes only when the run is recomputed. A wrong one is voided (voidPayrollAdjustment), never changed. Audited. requestId works as in createKasbon.
+ * @summary Record overtime, a bonus or a deduction for a month (needs employee:manage)
+ */
+export const createPayrollAdjustment = (
+    orgId: string,
+    employeeId: string,
+    payrollAdjustmentInput: BodyType<PayrollAdjustmentInput>,
+ options?: SecondParameter<typeof apiRequest>,signal?: AbortSignal
+) => {
+
+
+      return apiRequest<PayrollAdjustment>(
+      {url: `/orgs/${orgId}/employees/${employeeId}/adjustments`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: payrollAdjustmentInput, signal
+    },
+      options);
+    }
+
+
+
+
+export const getCreatePayrollAdjustmentMutationKey = () => ['createPayrollAdjustment'] as const;
+
+export const getCreatePayrollAdjustmentMutationOptions = <TError = ErrorType<Error | ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPayrollAdjustment>>, TError,CreatePayrollAdjustmentMutationVariables, TContext>, request?: SecondParameter<typeof apiRequest>}
+): UseMutationOptions<Awaited<ReturnType<typeof createPayrollAdjustment>>, TError,CreatePayrollAdjustmentMutationVariables, TContext> => {
+
+const mutationKey = getCreatePayrollAdjustmentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createPayrollAdjustment>>, CreatePayrollAdjustmentMutationVariables> = (props) => {
+          const {orgId,employeeId,data} = props ?? {};
+
+          return  createPayrollAdjustment(orgId,employeeId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreatePayrollAdjustmentMutationResult = NonNullable<Awaited<ReturnType<typeof createPayrollAdjustment>>>
+    export type CreatePayrollAdjustmentMutationBody = BodyType<PayrollAdjustmentInput>
+    export type CreatePayrollAdjustmentMutationError = ErrorType<Error | ErrorResponse>
+    export type CreatePayrollAdjustmentMutationVariables = {orgId: string;employeeId: string;data: BodyType<PayrollAdjustmentInput>}
+
+    /**
+ * @summary Record overtime, a bonus or a deduction for a month (needs employee:manage)
+ */
+export const useCreatePayrollAdjustment = <TError = ErrorType<Error | ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createPayrollAdjustment>>, TError,CreatePayrollAdjustmentMutationVariables, TContext>, request?: SecondParameter<typeof apiRequest>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createPayrollAdjustment>>,
+        TError,
+        CreatePayrollAdjustmentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreatePayrollAdjustmentMutationOptions(options), queryClient);
+    }
+    /**
+ * Once. The adjustment stays in the list with its void and no longer counts on a payslip computed after it. Audited.
+ * @summary Void a wrong adjustment with a reason (needs employee:manage)
+ */
+export const voidPayrollAdjustment = (
+    orgId: string,
+    employeeId: string,
+    adjustmentId: string,
+    payrollAdjustmentVoidInput: BodyType<PayrollAdjustmentVoidInput>,
+ options?: SecondParameter<typeof apiRequest>,signal?: AbortSignal
+) => {
+
+
+      return apiRequest<PayrollAdjustment>(
+      {url: `/orgs/${orgId}/employees/${employeeId}/adjustments/${adjustmentId}/void`, method: 'POST',
+      headers: {'Content-Type': 'application/json', },
+      data: payrollAdjustmentVoidInput, signal
+    },
+      options);
+    }
+
+
+
+
+export const getVoidPayrollAdjustmentMutationKey = () => ['voidPayrollAdjustment'] as const;
+
+export const getVoidPayrollAdjustmentMutationOptions = <TError = ErrorType<Error | ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof voidPayrollAdjustment>>, TError,VoidPayrollAdjustmentMutationVariables, TContext>, request?: SecondParameter<typeof apiRequest>}
+): UseMutationOptions<Awaited<ReturnType<typeof voidPayrollAdjustment>>, TError,VoidPayrollAdjustmentMutationVariables, TContext> => {
+
+const mutationKey = getVoidPayrollAdjustmentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof voidPayrollAdjustment>>, VoidPayrollAdjustmentMutationVariables> = (props) => {
+          const {orgId,employeeId,adjustmentId,data} = props ?? {};
+
+          return  voidPayrollAdjustment(orgId,employeeId,adjustmentId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type VoidPayrollAdjustmentMutationResult = NonNullable<Awaited<ReturnType<typeof voidPayrollAdjustment>>>
+    export type VoidPayrollAdjustmentMutationBody = BodyType<PayrollAdjustmentVoidInput>
+    export type VoidPayrollAdjustmentMutationError = ErrorType<Error | ErrorResponse>
+    export type VoidPayrollAdjustmentMutationVariables = {orgId: string;employeeId: string;adjustmentId: string;data: BodyType<PayrollAdjustmentVoidInput>}
+
+    /**
+ * @summary Void a wrong adjustment with a reason (needs employee:manage)
+ */
+export const useVoidPayrollAdjustment = <TError = ErrorType<Error | ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof voidPayrollAdjustment>>, TError,VoidPayrollAdjustmentMutationVariables, TContext>, request?: SecondParameter<typeof apiRequest>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof voidPayrollAdjustment>>,
+        TError,
+        VoidPayrollAdjustmentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getVoidPayrollAdjustmentMutationOptions(options), queryClient);
     }

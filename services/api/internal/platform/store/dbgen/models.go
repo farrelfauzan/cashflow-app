@@ -181,6 +181,36 @@ type InvoiceLine struct {
 	MeteredChargeID uuid.NullUUID
 }
 
+type Kasbon struct {
+	ID                    uuid.UUID
+	Seq                   *int64
+	OrganizationID        uuid.UUID
+	EmployeeID            uuid.UUID
+	Amount                int64
+	Installment           int64
+	GivenOn               time.Time
+	Method                string
+	Note                  *string
+	RequestID             uuid.UUID
+	RecordedByStaffUserID uuid.UUID
+	CreatedAt             time.Time
+}
+
+type KasbonRepayment struct {
+	ID                    uuid.UUID
+	Seq                   *int64
+	OrganizationID        uuid.UUID
+	KasbonID              uuid.UUID
+	Amount                int64
+	Kind                  string
+	PayslipID             uuid.NullUUID
+	ReceivedOn            time.Time
+	Note                  *string
+	RequestID             uuid.NullUUID
+	RecordedByStaffUserID uuid.UUID
+	CreatedAt             time.Time
+}
+
 type Lease struct {
 	ID                   uuid.UUID
 	OrganizationID       uuid.UUID
@@ -352,6 +382,28 @@ type PaymentReceiptPhoto struct {
 	UploadPurpose         string
 	AttachedByStaffUserID uuid.UUID
 	AttachedAt            time.Time
+}
+
+type PayrollAdjustment struct {
+	ID                   uuid.UUID
+	Seq                  *int64
+	OrganizationID       uuid.UUID
+	EmployeeID           uuid.UUID
+	Month                time.Time
+	Kind                 string
+	Amount               int64
+	Note                 string
+	RequestID            uuid.UUID
+	CreatedByStaffUserID uuid.UUID
+	CreatedAt            time.Time
+}
+
+type PayrollAdjustmentVoid struct {
+	AdjustmentID        uuid.UUID
+	OrganizationID      uuid.UUID
+	Reason              string
+	VoidedByStaffUserID uuid.UUID
+	CreatedAt           time.Time
 }
 
 type PromiseConfirmation struct {

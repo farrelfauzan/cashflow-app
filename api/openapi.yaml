@@ -2664,6 +2664,250 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /orgs/{orgId}/employees/{employeeId}/kasbon:
+    parameters:
+      - $ref: "#/components/parameters/OrgId"
+      - $ref: "#/components/parameters/EmployeeId"
+    get:
+      tags: [payroll]
+      operationId: listKasbon
+      summary: An employee's kasbon with their repayments (needs employee:read)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KasbonList" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404":
+          description: "No such employee in the organization (code employee_not_found)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    post:
+      tags: [payroll]
+      operationId: createKasbon
+      summary: Record a kasbon given to an employee (needs employee:manage)
+      description: >
+        An advance on pay, repaid by the agreed installment on each payday (deducted from the
+        payslip, never taking take-home pay below zero; the rest carries over) or early in cash
+        (recordKasbonRepayment). No cap. Kasbon rows are never changed or removed. Audited.
+        requestId makes a retry harmless: the same requestId with the same body from the same
+        member answers 200 with the kasbon it recorded; anything else under it is 409
+        request_id_reused.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/KasbonInput" }
+      responses:
+        "201":
+          description: Recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Kasbon" }
+        "200":
+          description: Already recorded under this requestId; nothing changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Kasbon" }
+        "400":
+          description: >
+            invalid_input (field requestId, amount, installment, method, givenOn or note). givenOn
+            is after today, before the employee's startedOn or after their endedOn.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404":
+          description: "No such employee in the organization (code employee_not_found)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "request_id_reused (field requestId)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /orgs/{orgId}/employees/{employeeId}/kasbon/{kasbonId}/repayments:
+    parameters:
+      - $ref: "#/components/parameters/OrgId"
+      - $ref: "#/components/parameters/EmployeeId"
+      - name: kasbonId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [payroll]
+      operationId: recordKasbonRepayment
+      summary: Record a cash repayment of a kasbon before payday (needs employee:manage)
+      description: >
+        Early payoff, in full or in part, at most what is left. Payslip deductions are recorded by
+        the payroll payment, not here. Answers the kasbon with its repayments. Audited. requestId
+        works as in createKasbon.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/KasbonRepaymentInput" }
+      responses:
+        "201":
+          description: Recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Kasbon" }
+        "200":
+          description: Already recorded under this requestId; nothing changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Kasbon" }
+        "400":
+          description: >
+            invalid_input (field requestId, amount, receivedOn or note). receivedOn is after today
+            or before the kasbon's givenOn.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404":
+          description: "employee_not_found, or kasbon_not_found when the employee has no such kasbon"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: >
+            kasbon_repayment_above_outstanding (field amount: more than what is left, which may
+            have changed since the page loaded) or request_id_reused (field requestId).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /orgs/{orgId}/employees/{employeeId}/adjustments:
+    parameters:
+      - $ref: "#/components/parameters/OrgId"
+      - $ref: "#/components/parameters/EmployeeId"
+    get:
+      tags: [payroll]
+      operationId: listPayrollAdjustments
+      summary: An employee's overtime, bonus and deductions for a month (needs employee:read)
+      description: Voided ones included, with their void; the earliest recorded first.
+      parameters:
+        - name: month
+          in: query
+          required: true
+          description: The month, YYYY-MM. A missing or bad value is a 400 with field month.
+          schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$", example: "2026-12" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PayrollAdjustmentList" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404":
+          description: "No such employee in the organization (code employee_not_found)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    post:
+      tags: [payroll]
+      operationId: createPayrollAdjustment
+      summary: Record overtime, a bonus or a deduction for a month (needs employee:manage)
+      description: >
+        An amount with a note, no hours or rates. It counts on the month's payslip computed after
+        it; a payslip already computed changes only when the run is recomputed. A wrong one is
+        voided (voidPayrollAdjustment), never changed. Audited. requestId works as in
+        createKasbon.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PayrollAdjustmentInput" }
+      responses:
+        "201":
+          description: Recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PayrollAdjustment" }
+        "200":
+          description: Already recorded under this requestId; nothing changed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PayrollAdjustment" }
+        "400":
+          description: >
+            invalid_input (field requestId, month, kind, amount or note). month is before the
+            month the employee started, after the month of their endedOn, or after next month.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404":
+          description: "No such employee in the organization (code employee_not_found)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: >
+            request_id_reused (field requestId). From P7-4 also payroll_approved (field month):
+            that month's payroll run is approved, so it is frozen.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /orgs/{orgId}/employees/{employeeId}/adjustments/{adjustmentId}/void:
+    parameters:
+      - $ref: "#/components/parameters/OrgId"
+      - $ref: "#/components/parameters/EmployeeId"
+      - name: adjustmentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [payroll]
+      operationId: voidPayrollAdjustment
+      summary: Void a wrong adjustment with a reason (needs employee:manage)
+      description: >
+        Once. The adjustment stays in the list with its void and no longer counts on a payslip
+        computed after it. Audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PayrollAdjustmentVoidInput" }
+      responses:
+        "200":
+          description: Voided
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PayrollAdjustment" }
+        "400":
+          description: "invalid_input (field reason)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404":
+          description: "employee_not_found, or payroll_adjustment_not_found when the employee has no such adjustment"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: >
+            payroll_adjustment_voided: it was voided already. From P7-4 also payroll_approved: its
+            month's payroll run is approved, so it is frozen.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /t/{token}:
     parameters:
       - name: token
@@ -3539,7 +3783,7 @@ components:
 
     Employee:
       type: object
-      required: [id, name, jobTitle, commissionEligible, startedOn, status, createdAt, updatedAt]
+      required: [id, name, jobTitle, commissionEligible, startedOn, status, outstandingKasbon, nextKasbonDeduction, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -3557,6 +3801,17 @@ components:
           type: integer
           format: int64
           description: The monthly base pay in force today (Asia/Jakarta), in rupiah. Absent before the first one applies.
+        outstandingKasbon:
+          type: integer
+          format: int64
+          description: What is left to repay of every kasbon ("Sisa kasbon"), in rupiah; 0 when none.
+        nextKasbonDeduction:
+          type: integer
+          format: int64
+          description: >
+            What the next payslip deducts for kasbon ("dipotong ... tiap gajian"): the sum over open
+            kasbon of the installment, or what is left when less. The payslip may deduct less, so
+            take-home pay never goes below zero. 0 when no kasbon is open.
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
 
@@ -3598,6 +3853,179 @@ components:
         date, the latest recorded first. Rows are never changed or removed. A plain array: an
         employee gathers a few rows a year.
       items: { $ref: "#/components/schemas/EmployeePay" }
+
+    KasbonInput:
+      type: object
+      required: [requestId, amount, installment, givenOn, method]
+      properties:
+        requestId:
+          type: string
+          format: uuid
+          description: >
+            Made by the client once per form it opens, and sent again unchanged on a retry.
+            Errors use field requestId.
+        amount: { type: integer, format: int64, minimum: 1, maximum: 1000000000000, example: 600000 }
+        installment:
+          type: integer
+          format: int64
+          minimum: 1
+          example: 200000
+          description: Rupiah deducted on each payday, at most amount; the last deduction takes what is left.
+        givenOn:
+          type: string
+          format: date
+          description: Today or earlier (Asia/Jakarta), from the employee's startedOn to their endedOn.
+        method:
+          type: string
+          enum: [cash, transfer]
+          description: How the money was handed over.
+        note: { type: string, maxLength: 500 }
+
+    KasbonRepaymentInput:
+      type: object
+      required: [requestId, amount, receivedOn]
+      properties:
+        requestId:
+          type: string
+          format: uuid
+          description: As in KasbonInput.
+        amount:
+          type: integer
+          format: int64
+          minimum: 1
+          example: 400000
+          description: At most what is left of the kasbon.
+        receivedOn:
+          type: string
+          format: date
+          description: Today or earlier (Asia/Jakarta), on or after the kasbon's givenOn.
+        note: { type: string, maxLength: 500 }
+
+    Kasbon:
+      type: object
+      required: [id, amount, installment, givenOn, method, repaid, outstanding, nextDeduction, status, recordedAt, repayments]
+      properties:
+        id: { type: string, format: uuid }
+        amount: { type: integer, format: int64, example: 600000 }
+        installment: { type: integer, format: int64, example: 200000 }
+        givenOn: { type: string, format: date }
+        method: { type: string, enum: [cash, transfer] }
+        note: { type: string }
+        repaid: { type: integer, format: int64, description: "The sum of the repayments." }
+        outstanding: { type: integer, format: int64, description: "amount − repaid: what is left to repay." }
+        nextDeduction:
+          type: integer
+          format: int64
+          description: >
+            What the next payslip deducts for this kasbon: installment, or outstanding when less; 0
+            once paid. An estimate: the payslip may deduct less to keep take-home pay above zero.
+        status:
+          type: string
+          enum: [open, paid]
+          description: open while outstanding is above 0.
+        recordedAt: { type: string, format: date-time }
+        recordedByName: { type: string, description: "The member who recorded it." }
+        repayments:
+          type: array
+          description: The earliest first.
+          items: { $ref: "#/components/schemas/KasbonRepayment" }
+
+    KasbonRepayment:
+      type: object
+      required: [id, amount, kind, receivedOn, recordedAt]
+      properties:
+        id: { type: string, format: uuid }
+        amount: { type: integer, format: int64 }
+        kind:
+          type: string
+          enum: [cash, payslip]
+          description: cash is an early payoff; payslip a deduction on a paid payslip.
+        payslipId: { type: string, format: uuid, description: "The payslip that deducted it, for kind payslip." }
+        receivedOn: { type: string, format: date }
+        note: { type: string }
+        recordedAt: { type: string, format: date-time }
+        recordedByName: { type: string }
+
+    KasbonList:
+      type: array
+      description: >
+        An employee's kasbon, the latest givenOn first. A plain array: an employee gathers a few
+        a year.
+      items: { $ref: "#/components/schemas/Kasbon" }
+
+    PayrollAdjustmentKind:
+      type: string
+      enum: [overtime, bonus, deduction]
+      x-enum-varnames: [AdjustmentOvertime, AdjustmentBonus, AdjustmentDeduction]
+      description: overtime (lembur) and bonus add to the payslip; deduction (potongan lain) takes off.
+
+    PayrollAdjustmentInput:
+      type: object
+      required: [requestId, month, kind, amount, note]
+      properties:
+        requestId:
+          type: string
+          format: uuid
+          description: As in KasbonInput.
+        month:
+          type: string
+          pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+          example: "2026-12"
+          description: >
+            YYYY-MM: from the month the employee started to the month of their endedOn, at the
+            latest next month (Asia/Jakarta).
+        kind: { $ref: "#/components/schemas/PayrollAdjustmentKind" }
+        amount:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 1000000000000
+          example: 150000
+          description: Always positive; kind says which way it goes.
+        note: { type: string, minLength: 1, maxLength: 500, description: "Why: required." }
+
+    PayrollAdjustmentVoidInput:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 500 }
+
+    PayrollAdjustment:
+      type: object
+      required: [id, month, kind, amount, note, recordedAt, allowedActions]
+      properties:
+        id: { type: string, format: uuid }
+        month: { type: string, example: "2026-12", description: "YYYY-MM" }
+        kind: { $ref: "#/components/schemas/PayrollAdjustmentKind" }
+        amount: { type: integer, format: int64 }
+        note: { type: string }
+        recordedAt: { type: string, format: date-time }
+        recordedByName: { type: string }
+        void: { $ref: "#/components/schemas/PayrollAdjustmentVoid" }
+        allowedActions:
+          type: array
+          description: >
+            What the caller may do with it now: void while it is not voided and the caller may
+            manage the employee; from P7-4, not once its month's payroll run is approved. Visibility
+            only: the API still checks.
+          items:
+            type: string
+            enum: [void]
+            x-enum-varnames: [AdjustmentActionVoid]
+
+    PayrollAdjustmentVoid:
+      type: object
+      description: Present once voided; a voided adjustment no longer counts.
+      required: [reason, voidedAt]
+      properties:
+        reason: { type: string }
+        voidedAt: { type: string, format: date-time }
+        voidedByName: { type: string }
+
+    PayrollAdjustmentList:
+      type: array
+      description: An employee's adjustments for one month, voided ones included, the earliest recorded first.
+      items: { $ref: "#/components/schemas/PayrollAdjustment" }
 
     MemberList:
       allOf:

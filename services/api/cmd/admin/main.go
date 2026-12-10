@@ -103,6 +103,7 @@ import (
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/member"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/org"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/paylink"
+	"github.com/farrelfauzan/cashflow-app/services/api/internal/payroll"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/platform/clock"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/platform/config"
 	"github.com/farrelfauzan/cashflow-app/services/api/internal/platform/logging"
@@ -287,6 +288,7 @@ func seedDemo(ctx context.Context, args []string, e env) error {
 		PayLinks: paylink.NewService(st, az, c, ""),
 		// Stores the demo AutoGoPay key, which works only against cmd/fakeautogopay.
 		AutoGoPay: autogopay.NewService(st, cn.keys, az, c),
+		Payroll:   payroll.NewService(st, az, c),
 	}, c)
 	if err != nil {
 		return err

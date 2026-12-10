@@ -1,5 +1,6 @@
-// Package payroll keeps an organization's employees and their base pay history (slice 7,
-// decision 59). Payslips, runs and commission come in later parts of the slice.
+// Package payroll keeps an organization's employees, their base pay history, their kasbon and the
+// overtime, bonus and deductions entered for a month (slice 7, decision 59). Payslips, runs and
+// commission come in later parts of the slice.
 package payroll
 
 import (
@@ -77,8 +78,13 @@ type Employee struct {
 	Status string
 	// CurrentBasePay is the monthly base pay in force today; nil before the first one applies.
 	CurrentBasePay *int64
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// OutstandingKasbon is what is left to repay of every kasbon, in rupiah; 0 when none.
+	OutstandingKasbon int64
+	// NextKasbonDeduction is what the next payslip deducts for kasbon before the take-home floor:
+	// each open kasbon's instalment, or what is left of it when less; 0 when none is open.
+	NextKasbonDeduction int64
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
 }
 
 // Details are what createEmployee and updateEmployee both set.
@@ -209,6 +215,14 @@ func (s *Service) List(ctx context.Context, p authz.Principal, lq ListQuery) (li
 			if pay, ok := inForce[out.Items[i].ID]; ok {
 				out.Items[i].CurrentBasePay = &pay
 			}
+		}
+		owed, err := outstandingKasbon(ctx, q, p.OrganizationID, ids)
+		if err != nil {
+			return err
+		}
+		for i := range out.Items {
+			k := owed[out.Items[i].ID]
+			out.Items[i].OutstandingKasbon, out.Items[i].NextKasbonDeduction = k.Outstanding, k.NextDeduction
 		}
 		return nil
 	})
@@ -506,7 +520,26 @@ func (s *Service) load(ctx context.Context, q *dbgen.Queries, org, id uuid.UUID)
 	if found {
 		e.CurrentBasePay = &pay
 	}
+	owed, err := outstandingKasbon(ctx, q, org, []uuid.UUID{id})
+	if err != nil {
+		return Employee{}, err
+	}
+	e.OutstandingKasbon, e.NextKasbonDeduction = owed[id].Outstanding, owed[id].NextDeduction
 	return e, nil
+}
+
+// outstandingKasbon returns, by employee, what is left to repay of their kasbon and the next
+// deduction; an employee without any is absent.
+func outstandingKasbon(ctx context.Context, q *dbgen.Queries, org uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]dbgen.ListEmployeeOutstandingKasbonRow, error) {
+	rows, err := q.ListEmployeeOutstandingKasbon(ctx, dbgen.ListEmployeeOutstandingKasbonParams{OrganizationID: org, EmployeeIds: ids})
+	if err != nil {
+		return nil, fmt.Errorf("loading outstanding kasbon: %w", err)
+	}
+	out := make(map[uuid.UUID]dbgen.ListEmployeeOutstandingKasbonRow, len(rows))
+	for _, r := range rows {
+		out[r.EmployeeID] = r
+	}
+	return out, nil
 }
 
 func getRow(ctx context.Context, q *dbgen.Queries, org, id uuid.UUID) (dbgen.GetEmployeeRow, error) {
