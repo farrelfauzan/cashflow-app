@@ -74,7 +74,7 @@ test.describe("Admin of the whole organization", () => {
     await expect.poll(() => asideWidth(page)).toBe(RAIL_PX);
     await expect(aside).toHaveAttribute("data-sidebar", "collapsed");
     const sections = menuSections(menu);
-    await expect(sections).toHaveCount(5);
+    await expect(sections).toHaveCount(6);
     await expect(
       menu.getByText("Penyewa", { exact: true }),
     ).not.toBeInViewport();
@@ -181,6 +181,7 @@ test.describe("Admin of the whole organization", () => {
         "Properti",
         "Penyewa",
         "Penagihan",
+        "Karyawan",
         "Anggota tim",
       ]),
     );

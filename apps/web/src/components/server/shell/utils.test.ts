@@ -34,6 +34,7 @@ const KARYAWAN = capabilities({
   "visit:read": "conditional",
   "visit:record": "conditional",
   "cash:deposit": "conditional",
+  "employee:read": "deny",
   "member:read": "deny",
 });
 const ADMIN = capabilities({
@@ -45,6 +46,7 @@ const ADMIN = capabilities({
   "visit:read": "allow",
   "visit:record": "deny",
   "cash:deposit": "deny",
+  "employee:read": "allow",
   "member:read": "allow",
 });
 
@@ -58,6 +60,7 @@ describe("visibleOrgMenu", () => {
       "invoice:read": "allow",
       "cash:deposit": "allow",
       "visit:record": "allow",
+      "employee:read": "allow",
       "member:read": "allow",
     });
     expect(
@@ -70,6 +73,7 @@ describe("visibleOrgMenu", () => {
       "properties",
       "tenants",
       "billing",
+      "employees",
       "members",
     ]);
   });
@@ -111,7 +115,39 @@ describe("visibleOrgMenu", () => {
   it("keeps the admin's menu, which starts at Beranda", () => {
     expect(
       visibleOrgMenu(createAppAbility(ADMIN)).map((item) => item.label),
-    ).toEqual(["Beranda", "Properti", "Penyewa", "Penagihan", "Anggota tim"]);
+    ).toEqual([
+      "Beranda",
+      "Properti",
+      "Penyewa",
+      "Penagihan",
+      "Karyawan",
+      "Anggota tim",
+    ]);
+  });
+
+  it("hides Karyawan from an admin limited to a property, whom the API denies employee:read", () => {
+    const limited = capabilities({
+      "report:read": "conditional",
+      "property:read": "conditional",
+      "tenant:read": "conditional",
+      "invoice:read": "conditional",
+      "employee:read": "deny",
+      "member:read": "deny",
+    });
+    expect(
+      visibleOrgMenu(createAppAbility(limited)).map((item) => item.key),
+    ).not.toContain("employees");
+  });
+
+  it("puts Karyawan between Penagihan and Anggota tim", () => {
+    const keys = ORG_MENU.map((item) => item.key);
+    expect(keys.indexOf("employees")).toBe(keys.indexOf("billing") + 1);
+    expect(keys.indexOf("members")).toBe(keys.indexOf("employees") + 1);
+    expect(ORG_MENU.find((item) => item.key === "employees")).toMatchObject({
+      label: "Karyawan",
+      segment: "employees",
+      permission: ["read", "employee"],
+    });
   });
 
   it("hides Setor tunai from a member denied cash:deposit", () => {
@@ -173,7 +209,7 @@ describe("roleSummary", () => {
 });
 
 describe("phoneTabs and moreMenuSections", () => {
-  it("gives the admin Beranda, Penyewa, Penagihan and Properti, and Anggota tim in Lainnya", () => {
+  it("gives the admin Beranda, Penyewa, Penagihan and Properti, and Karyawan and Anggota tim in Lainnya", () => {
     const visible = visibleOrgMenu(createAppAbility(ADMIN));
     expect(phoneTabs(visible).map((item) => item.label)).toEqual([
       "Beranda",
@@ -182,6 +218,7 @@ describe("phoneTabs and moreMenuSections", () => {
       "Properti",
     ]);
     expect(moreMenuSections(visible).map((item) => item.label)).toEqual([
+      "Karyawan",
       "Anggota tim",
     ]);
   });
@@ -207,6 +244,7 @@ describe("phoneTabs and moreMenuSections", () => {
       "properties",
       "tenants",
       "billing",
+      "employees",
       "members",
     ]);
   });

@@ -139,6 +139,7 @@ test("every staff screen loads with no Next.js error", async ({ page }) => {
     ["properties", "Properti"],
     ["tenants", "Penyewa"],
     ["billing", "Penagihan"],
+    ["employees", "Karyawan"],
     ["members", "Anggota tim"],
     ["tenants/import", "Impor penyewa"],
     // An admin may not deposit cash: the screen still renders, saying so.

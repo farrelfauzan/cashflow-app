@@ -40,6 +40,7 @@ const SIDE_MENU_ADMIN = [
   "Properti",
   "Penyewa",
   "Penagihan",
+  "Karyawan",
   "Anggota tim",
 ];
 
