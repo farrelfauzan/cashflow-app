@@ -479,6 +479,19 @@ export const payFormSchema = z.object({
   effectiveFrom: z.string().min(1, EMPTY_EFFECTIVE_FROM_MESSAGE),
 });
 
+// "Berlaku mulai"'s first value: today, moved into the employee's working days (their start date
+// for someone who starts later, their last day for someone who has left). ISO dates compare as
+// text.
+export function payDefaultDate(
+  today: string,
+  startedOn: string,
+  endedOn: string | undefined,
+): string {
+  if (today < startedOn) return startedOn;
+  if (endedOn !== undefined && today > endedOn) return endedOn;
+  return today;
+}
+
 // ---------- Notices and toasts ----------
 
 export function employeeAddedNotice(name: string): string {

@@ -22,6 +22,9 @@ type EmployeePayPanelProps = {
   employeeName: string;
   // "Today" in Jakarta, read once when the page opened.
   today: string;
+  // The employee's first and last day, for the dates "Berlaku mulai" offers.
+  startedOn: string;
+  endedOn: string | undefined;
   // employee:manage: the "Gaji pokok baru" form under the history.
   canManage: boolean;
   open: boolean;
@@ -36,6 +39,8 @@ export function EmployeePayPanel({
   employeeId,
   employeeName,
   today,
+  startedOn,
+  endedOn,
   canManage,
   open,
   onOpenChange,
@@ -79,6 +84,8 @@ export function EmployeePayPanel({
               orgId={orgId}
               employeeId={employeeId}
               today={today}
+              startedOn={startedOn}
+              endedOn={endedOn}
               onSaved={() => setNotice(PAY_SAVED_NOTICE)}
             />
           )}

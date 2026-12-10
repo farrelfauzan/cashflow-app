@@ -19,6 +19,7 @@ import {
 import {
   NEW_PAY_TITLE,
   PAY_FORM_API_FIELDS,
+  payDefaultDate,
   payFormSchema,
   paySavedToast,
 } from "./utils";
@@ -26,23 +27,31 @@ import {
 type EmployeePayFormProps = {
   orgId: string;
   employeeId: string;
-  // "Today" in Jakarta: the default first day.
+  // "Today" in Jakarta: the default first day, kept within the employee's working days.
   today: string;
+  // The employee's first and (when set) last day: the dates "Berlaku mulai" offers.
+  startedOn: string;
+  endedOn: string | undefined;
   onSaved: () => void;
 };
 
 // "Gaji pokok baru": a new base pay from a date. Base pays are never changed; this adds a row to
-// the history. The API refuses a date before the start date or after the last day, under "Berlaku
-// mulai".
+// the history. "Berlaku mulai" offers the employee's working days only; the API still refuses a
+// date before the start date or after the last day, under the field.
 export function EmployeePayForm({
   orgId,
   employeeId,
   today,
+  startedOn,
+  endedOn,
   onSaved,
 }: EmployeePayFormProps) {
   const id = useId();
   const queryClient = useQueryClient();
-  const defaults = { basePay: "", effectiveFrom: today };
+  const defaults = {
+    basePay: "",
+    effectiveFrom: payDefaultDate(today, startedOn, endedOn),
+  };
   const { form, showApiError, alert } = useApiForm({
     schema: payFormSchema,
     defaultValues: defaults,
@@ -123,6 +132,8 @@ export function EmployeePayForm({
             label="Berlaku mulai"
             name="effectiveFrom"
             value={field.value}
+            min={startedOn}
+            max={endedOn}
             onChange={(date) => {
               field.onChange(date);
               form.clearErrors("effectiveFrom");

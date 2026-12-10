@@ -23,6 +23,7 @@ import {
   payFormSchema,
   payHistoryRows,
   payInForce,
+  payDefaultDate,
   paySinceText,
   propertyOptions,
   readEmployeeFilters,
@@ -423,5 +424,40 @@ describe("payFormSchema", () => {
       "Isi gaji pokok.",
       "Isi tanggal berlaku.",
     ]);
+  });
+});
+
+describe("payDefaultDate", () => {
+  it.each([
+    [
+      "today while working",
+      "2026-12-10",
+      "2026-11-10",
+      undefined,
+      "2026-12-10",
+    ],
+    [
+      "the last day after leaving",
+      "2026-12-10",
+      "2026-01-05",
+      "2026-11-30",
+      "2026-11-30",
+    ],
+    [
+      "the start for someone who starts later",
+      "2026-12-10",
+      "2027-01-02",
+      undefined,
+      "2027-01-02",
+    ],
+    [
+      "today on the last day itself",
+      "2026-12-10",
+      "2026-01-05",
+      "2026-12-10",
+      "2026-12-10",
+    ],
+  ])("gives %s", (_name, today, startedOn, endedOn, want) => {
+    expect(payDefaultDate(today, startedOn, endedOn)).toBe(want);
   });
 });

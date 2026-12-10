@@ -110,6 +110,8 @@ export function EmployeeDetailView({
         employeeId={employeeId}
         employeeName={data.name}
         today={today}
+        startedOn={data.startedOn}
+        endedOn={data.endedOn}
         canManage={permissions.canManage}
         open={payOpen}
         onOpenChange={setPayOpen}

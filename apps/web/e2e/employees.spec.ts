@@ -16,7 +16,13 @@ import type {
   PropertyList,
 } from "../src/lib/api/generated/model";
 import { formatDate, jakartaToday } from "../src/lib/format/date";
-import { setDate, shiftDay } from "./support/date-field";
+import {
+  dateControl,
+  expectDayRefused,
+  isCalendarField,
+  setDate,
+  shiftDay,
+} from "./support/date-field";
 import {
   attachFullPageScreenshot,
   trackOutsideRequests,
@@ -377,7 +383,7 @@ test.describe("Admin of the whole organization", () => {
     }
   });
 
-  test("records a new base pay from a later date, and shows the API's refusal before the start date", async ({
+  test("records a new base pay from a later date, and refuses a day before the start date", async ({
     page,
   }, testInfo) => {
     const api = await staffApi(HENDRA, testInfo);
@@ -412,9 +418,16 @@ test.describe("Admin of the whole organization", () => {
       exact: true,
     });
     await amount.fill("2750000");
-    await setDate(panel, "Berlaku mulai", shiftDay(startedOn, -1));
-    await panel.getByRole("button", { name: "Simpan gaji pokok" }).click();
-    await expect(panel.getByText(PAY_BEFORE_START_MESSAGE)).toBeVisible();
+    // The calendar offers no day before the start; the phone's own input can still take one, and
+    // the API's refusal shows under the field.
+    const dayBefore = shiftDay(startedOn, -1);
+    if (await isCalendarField(dateControl(panel, "Berlaku mulai"))) {
+      await expectDayRefused(panel, "Berlaku mulai", dayBefore);
+    } else {
+      await setDate(panel, "Berlaku mulai", dayBefore);
+      await panel.getByRole("button", { name: "Simpan gaji pokok" }).click();
+      await expect(panel.getByText(PAY_BEFORE_START_MESSAGE)).toBeVisible();
+    }
 
     await setDate(panel, "Berlaku mulai", later);
     await panel.getByRole("button", { name: "Simpan gaji pokok" }).click();
