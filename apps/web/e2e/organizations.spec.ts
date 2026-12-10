@@ -27,6 +27,7 @@ const SIDE_MENU_SUPERVISOR = [
   "Properti",
   "Penyewa",
   "Penagihan",
+  "Karyawan",
   "Anggota tim",
 ];
 

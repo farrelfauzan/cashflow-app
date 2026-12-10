@@ -2,6 +2,7 @@ import {
   Banknote,
   Building2,
   House,
+  IdCard,
   MapPin,
   Receipt,
   ReceiptText,
@@ -28,6 +29,7 @@ export const ORG_NAV_ICONS: Record<OrgNavItem["key"], LucideIcon> = {
   properties: Building2,
   tenants: Users,
   billing: ReceiptText,
+  employees: IdCard,
   members: UserCog,
 };
 
@@ -116,6 +118,15 @@ export const ORG_MENU: readonly OrgMenuItem[] = [
     label: "Penagihan",
     segment: "billing",
     permission: ["read", "invoice"],
+  },
+  {
+    // Employees are organization-wide (decision 59): the API answers employee:read "deny" to a
+    // member whose roles are limited to properties, so the item does not show for them. On the
+    // phone it lives in "Lainnya".
+    key: "employees",
+    label: "Karyawan",
+    segment: "employees",
+    permission: ["read", "employee"],
   },
   {
     key: "members",

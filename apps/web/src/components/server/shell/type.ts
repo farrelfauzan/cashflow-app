@@ -7,6 +7,7 @@ export type OrgMenuItem = {
     | "properties"
     | "tenants"
     | "billing"
+    | "employees"
     | "members";
   // The side menu's name ("Tagihan hari ini").
   label: string;
